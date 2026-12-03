@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "crm-database",
+  "title": "Client & Lead Manager database",
+  "type": "object",
+  "required": ["app", "schemaVersion", "exportedAt", "companies", "interactions"],
+  "additionalProperties": false,
+  "properties": {
+    "app": { "const": "client-lead-manager" },
+    "schemaVersion": { "type": "integer", "minimum": 1, "description": "Increment on any breaking structure change; migrations key off this." },
+    "exportedAt": { "type": "string", "format": "date-time" },
+    "companies": { "type": "array", "items": { "$ref": "#/$defs/company" } },
+    "interactions": { "type": "array", "items": { "$ref": "#/$defs/interaction" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "UUID, never reused, never changed (including on lead→client conversion)." },
+    "status": { "enum": ["not_contacted", "contacted", "replied", "proposal_sent", "client", "closed"] },
+    "company": {
+      "type": "object",
+      "required": ["id", "name", "status", "createdAt", "updatedAt"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "logo": { "type": ["string", "null"], "description": "data: URI (image), stored locally, included in backups. Manually assigned; protected from import." },
+        "industry": { "type": "string" },
+        "location": { "type": "string" },
+        "website": { "type": "string" },
+        "social": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["platform", "url"],
+            "additionalProperties": false,
+            "properties": { "platform": { "type": "string" }, "url": { "type": "string" } }
+          }
+        },
+        "contact": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "person": { "type": "string" },
+            "role": { "type": "string" },
+            "email": { "type": "string" },
+            "phone": { "type": "string" }
+          }
+        },
+        "research": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": { "type": "string" },
+            "verified_facts": { "type": "array", "items": { "type": "string" } },
+            "sources": { "type": "array", "items": { "type": "string" } },
+            "observations": { "type": "array", "items": { "type": "string" } },
+            "hypotheses": { "type": "array", "items": { "type": "string" } },
+            "potential_opportunities": { "type": "array", "items": { "type": "string" } },
+            "relevance_reasons": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "status": { "$ref": "#/$defs/status" },
+        "nextAction": { "type": "string" },
+        "followUpDate": { "type": ["string", "null"], "format": "date", "description": "Independent of status." },
+        "notes": { "type": "string", "description": "Manual notes; protected from import." },
+        "clientFolder": { "type": "string", "description": "Local Windows path or Google Drive URL; protected from import." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "interaction": {
+      "type": "object",
+      "required": ["id", "companyId", "datetime", "channel", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "companyId": { "$ref": "#/$defs/id" },
+        "datetime": { "type": "string", "format": "date-time" },
+        "channel": { "enum": ["email", "phone", "meeting", "linkedin", "instagram", "other"] },
+        "summary": { "type": "string", "minLength": 1 },
+        "outcome": { "type": "string" }
+      }
+    }
+  }
+}

@@ -8,7 +8,7 @@ Scope is frozen to the spec. New ideas go to the Parking Lot at the bottom, not 
 ## Phase 0 — Product definition (1–2 h)
 
 ### 0.1 Product specification
-- [ ] Write `Product-Specification.md` (workspace, profile, statuses, communication, scope exclusions)
+- [x] Write `Product-Specification.md`
 - [ ] Define the main table columns: Company, Status, Last contact, Next action, Follow-up date
 - [ ] Define workspace controls: New, Search, Status filter, Follow-up filter, Sort, Paste, Import/Export
 - [ ] Define the 6 statuses (Not contacted, Contacted, Replied, Proposal sent, Client, Closed)
