@@ -41,7 +41,11 @@ main{padding:16px;max-width:1280px;margin:0 auto}
 .tablewrap{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:auto;box-shadow:var(--shadow)}
 table{border-collapse:collapse;width:100%;min-width:760px}
 th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
-th{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap;user-select:none;cursor:pointer;position:sticky;top:0;background:var(--surface)}
+th{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap;user-select:none;position:sticky;top:0;background:var(--surface)}
+th .thbtn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:4px;padding:2px 4px;margin:-2px -4px;border-radius:4px;font:inherit;color:inherit}
+th .thbtn:hover{color:var(--text)}
+th .thbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.banner .bact{margin:6px 6px 0 0}
 th .arrow{opacity:.5;margin-left:4px}
 tbody tr{cursor:pointer}
 tbody tr:hover{background:var(--chip)}
@@ -146,7 +150,7 @@ pre.out{background:var(--bg);border:1px solid var(--line);border-radius:6px;padd
 "use strict";
 /* ============ Constants ============ */
 const SCHEMA_VERSION = 1, APP_ID = "client-lead-manager";
-const KEY_DB = "clm.db", KEY_META = "clm.meta", KEY_SNAP = "clm.preRestore";
+const KEY_DB = "clm.db", KEY_META = "clm.meta";
 const STATUSES = [["not_contacted","Not contacted"],["contacted","Contacted"],["replied","Replied"],["proposal_sent","Proposal sent"],["client","Client"],["closed","Closed"]];
 const STATUS_LABEL = Object.fromEntries(STATUSES), STATUS_ORDER = Object.fromEntries(STATUSES.map((s,i)=>[s[0],i]));
 const CHANNELS = [["email","Email"],["phone","Phone"],["meeting","Meeting"],["linkedin","LinkedIn"],["instagram","Instagram"],["other","Other"]];
@@ -179,7 +183,16 @@ const domainOf = u => { const x=parseUrl(u); return x ? x.hostname.replace(/^www
 const urlKey = u => { const x=parseUrl(u); return x ? (x.hostname.replace(/^www\./,"")+x.pathname).toLowerCase().replace(/\/+$/,"") : ""; };
 const isSocialHost = d => SOCIAL_HOSTS.some(h => d===h || d.endsWith("."+h));
 const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
-const isPhone = s => /^[+\d][\d\s().\-]{4,}$/.test(s);
+const isPhone = s => /^\+?[\d\s().\-\/]+(\s*(ext\.?|x)\s*\d{1,6})?$/i.test(s) && (s.replace(/(ext\.?|x)\s*\d{1,6}\s*$/i,"").match(/\d/g)||[]).length>=5;
+const isRealDate = s => { if(typeof s!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false; const [y,m,d]=s.split("-").map(Number); const t=new Date(Date.UTC(y,m-1,d)); return t.getUTCFullYear()===y&&t.getUTCMonth()===m-1&&t.getUTCDate()===d; };
+const isIsoDateTime = s => { const m=typeof s==="string"&&s.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/); return !!m && isRealDate(m[1]) && +m[2]<24 && +m[3]<60 && (m[4]===undefined||+m[4]<60) && !isNaN(Date.parse(s)); };
+/* One contact rule set, used by the profile form and by ChatGPT import. Returns [fieldKey, message] pairs. */
+function contactProblems(ct){
+  const out=[];
+  if(ct.email && !isEmail(ct.email)) out.push(["email","Enter a valid email address."]);
+  if(ct.phone && !isPhone(ct.phone)) out.push(["phone","Enter a valid phone number."]);
+  return out;
+}
 const isFolder = s => /^[a-zA-Z]:[\\/]/.test(s) || /^\\\\[^\\]+\\/.test(s) || !!parseUrl(s);
 const lines = s => String(s||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
 function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.setAttribute("role","status"); t.textContent=msg; document.body.append(t); setTimeout(()=>t.remove(),2800); }
@@ -202,7 +215,7 @@ function normalizeCompany(c){
     social:(Array.isArray(c.social)?c.social:[]).filter(x=>x&&typeof x.url==="string"&&x.url.trim()).map(x=>({platform:s(x.platform)||"other",url:x.url.trim()})),
     contact:{person:s(c.contact?.person),role:s(c.contact?.role),email:s(c.contact?.email),phone:s(c.contact?.phone)},
     research:{source:s(c.research?.source)}, status:c.status, nextAction:s(c.nextAction),
-    followUpDate: /^\d{4}-\d{2}-\d{2}$/.test(c.followUpDate||"") ? c.followUpDate : null,
+    followUpDate: isRealDate(c.followUpDate) ? c.followUpDate : null,
     notes:s(c.notes), clientFolder:s(c.clientFolder), createdAt:c.createdAt, updatedAt:c.updatedAt };
   RESEARCH_KEYS.forEach(([k])=>o.research[k]=arr(c.research?.[k]));
   return o;
@@ -219,27 +232,48 @@ function validateDb(raw){
   else if (raw.schemaVersion > SCHEMA_VERSION) errors.push(`Database version ${raw.schemaVersion} is newer than this app supports (${SCHEMA_VERSION}).`);
   if (!Array.isArray(raw.companies)) errors.push("companies must be a list.");
   if (!Array.isArray(raw.interactions)) errors.push("interactions must be a list.");
+  if (raw.exportedAt!==undefined && typeof raw.exportedAt!=="string") errors.push("exportedAt must be text.");
   if (errors.length) return {ok:false,errors};
   raw = migrate(raw);
   const ids = new Set(), comps = [], inters = [];
+  const isObj = v => v && typeof v==="object" && !Array.isArray(v);
   raw.companies.forEach((c,i)=>{
-    const p = `Company #${i+1}`;
-    if (!c || typeof c!=="object") return errors.push(`${p}: not an object.`);
-    if (typeof c.id!=="string" || !UUID_RE.test(c.id)) errors.push(`${p}: invalid id.`);
-    else if (ids.has(c.id)) errors.push(`${p}: duplicate id.`); else ids.add(c.id);
-    if (typeof c.name!=="string" || !c.name.trim()) errors.push(`${p}: missing name.`);
-    if (!(c.status in STATUS_LABEL)) errors.push(`${p}: invalid status "${c.status}".`);
-    if (isNaN(Date.parse(c.createdAt)) || isNaN(Date.parse(c.updatedAt))) errors.push(`${p}: invalid dates.`);
+    const p = `Company #${i+1}${c&&typeof c.name==="string"&&c.name.trim()?` (${c.name.trim().slice(0,40)})`:""}`;
+    if (!isObj(c)) return errors.push(`${p}: not an object.`);
+    const bad = (f,why) => errors.push(`${p}: ${f} ${why}`);
+    if (typeof c.id!=="string" || !UUID_RE.test(c.id)) bad("id","is not a valid id."); else if (ids.has(c.id)) bad("id","is a duplicate."); else ids.add(c.id);
+    if (typeof c.name!=="string" || !c.name.trim()) bad("name","is missing.");
+    if (typeof c.status!=="string" || !(c.status in STATUS_LABEL)) bad("status",`"${c.status}" is not a valid status.`);
+    ["createdAt","updatedAt"].forEach(k=>{ if(!isIsoDateTime(c[k])) bad(k,`"${c[k]}" is not a valid date and time.`); });
+    ["industry","location","website","nextAction","notes","clientFolder"].forEach(k=>{ if(c[k]!==undefined && typeof c[k]!=="string") bad(k,"must be text."); });
+    if (c.followUpDate!==undefined && c.followUpDate!==null && !isRealDate(c.followUpDate)) bad("followUpDate",`"${c.followUpDate}" is not a valid date (YYYY-MM-DD).`);
+    if (c.logo!==undefined && c.logo!==null && !(typeof c.logo==="string" && /^data:image\//.test(c.logo))) bad("logo","must be an embedded image or empty.");
+    if (c.social!==undefined){
+      if (!Array.isArray(c.social)) bad("social","must be a list.");
+      else c.social.forEach((x,j)=>{ if(!isObj(x)||typeof x.url!=="string"||!x.url.trim()||(x.platform!==undefined&&typeof x.platform!=="string")) bad(`social link ${j+1}`,"needs text url and platform."); });
+    }
+    if (c.contact!==undefined){
+      if (!isObj(c.contact)) bad("contact","must be an object.");
+      else ["person","role","email","phone"].forEach(k=>{ if(c.contact[k]!==undefined && typeof c.contact[k]!=="string") bad("contact."+k,"must be text."); });
+    }
+    if (c.research!==undefined){
+      if (!isObj(c.research)) bad("research","must be an object.");
+      else {
+        if (c.research.source!==undefined && typeof c.research.source!=="string") bad("research.source","must be text.");
+        RESEARCH_KEYS.forEach(([k])=>{ const v=c.research[k]; if(v!==undefined && (!Array.isArray(v)||v.some(x=>typeof x!=="string"))) bad("research."+k,"must be a list of text."); });
+      }
+    }
   });
   const iids = new Set();
   raw.interactions.forEach((x,i)=>{
     const p = `Interaction #${i+1}`;
-    if (!x || typeof x!=="object") return errors.push(`${p}: not an object.`);
-    if (typeof x.id!=="string" || !UUID_RE.test(x.id) || iids.has(x.id)) errors.push(`${p}: invalid or duplicate id.`); else iids.add(x.id);
-    if (!ids.has(x.companyId)) errors.push(`${p}: refers to an unknown company.`);
-    if (isNaN(Date.parse(x.datetime))) errors.push(`${p}: invalid date.`);
-    if (!(x.channel in CHANNEL_LABEL)) errors.push(`${p}: invalid channel.`);
-    if (typeof x.summary!=="string" || !x.summary.trim()) errors.push(`${p}: missing summary.`);
+    if (!isObj(x)) return errors.push(`${p}: not an object.`);
+    if (typeof x.id!=="string" || !UUID_RE.test(x.id) || iids.has(x.id)) errors.push(`${p}: id is invalid or duplicate.`); else iids.add(x.id);
+    if (typeof x.companyId!=="string" || !ids.has(x.companyId)) errors.push(`${p}: refers to an unknown company.`);
+    if (!isIsoDateTime(x.datetime)) errors.push(`${p}: "${x.datetime}" is not a valid date and time.`);
+    if (typeof x.channel!=="string" || !(x.channel in CHANNEL_LABEL)) errors.push(`${p}: invalid channel.`);
+    if (typeof x.summary!=="string" || !x.summary.trim()) errors.push(`${p}: summary is missing.`);
+    if (x.outcome!==undefined && typeof x.outcome!=="string") errors.push(`${p}: outcome must be text.`);
   });
   if (errors.length) return {ok:false,errors:errors.slice(0,12).concat(errors.length>12?[`…and ${errors.length-12} more.`]:[])};
   raw.companies.forEach(c=>comps.push(normalizeCompany(c)));
@@ -251,32 +285,58 @@ function validateDb(raw){
 let db = {app:APP_ID,schemaVersion:SCHEMA_VERSION,exportedAt:nowISO(),companies:[],interactions:[]};
 let meta = {lastBackupAt:null};
 let storageOk = true;
-function showBanner(msg){ const b=$("#storageBanner"); b.textContent=msg; b.hidden=!msg; }
+/* locked = something is stored but could not be read/validated. Ordinary saves are refused so it is never overwritten. */
+let locked = false, lockedRaw = null, lockedWhy = "";
+const clone = o => JSON.parse(JSON.stringify(o));
+function showBanner(msg, actions=[]){
+  const b=$("#storageBanner"); b.textContent=msg||""; b.hidden=!msg;
+  actions.forEach(([label,fn])=>{ const x=document.createElement("button"); x.type="button"; x.className="btn small bact"; x.textContent=label; x.onclick=fn; b.append(x); });
+}
+function showLockedBanner(){
+  showBanner(`Your saved data could not be read (${lockedWhy}). It is untouched in browser storage and saving is switched off so it cannot be overwritten. Download the original data, or restore a valid backup file.`,
+    [["Download original stored data",downloadLockedOriginal],["Restore from backup…",()=>{ renderData(); $("#dlgData").showModal(); }]]);
+}
+function downloadLockedOriginal(){ if(lockedRaw!=null) download(`crm-unreadable-original-${stamp()}.txt`, lockedRaw); }
 function loadAll(){
-  try{
-    const raw = localStorage.getItem(KEY_DB);
-    if (raw){
-      const v = validateDb(JSON.parse(raw));
-      if (v.ok) db = v.db;
-      else showBanner("Saved data could not be read ("+v.errors[0]+"). It was left untouched in browser storage; restore from a backup file via Import / Export.");
-    }
-    const m = localStorage.getItem(KEY_META); if (m) meta = {...meta, ...JSON.parse(m)};
-  }catch(e){ storageOk=false; showBanner("Browser storage is unavailable. Data will be lost when you close this page — export a backup regularly."); }
+  let raw=null;
+  try{ raw = localStorage.getItem(KEY_DB); }
+  catch(e){ storageOk=false; showBanner("Browser storage is unavailable, so nothing can be saved. You can still use Import / Export to download or load a backup file."); return; }
+  if (raw!==null){
+    let why="";
+    try{ const v=validateDb(JSON.parse(raw)); if(v.ok) db=v.db; else why=v.errors[0]; }
+    catch(e){ why="the stored text is not valid JSON"; }
+    if (why){ locked=true; lockedRaw=raw; lockedWhy=why; showLockedBanner(); }
+  }
+  try{ const m=localStorage.getItem(KEY_META); if(m) meta={...meta,...JSON.parse(m)}; }catch{}
 }
-function save(){
-  db.exportedAt = nowISO();
-  if (!storageOk) return false;
-  try{ localStorage.setItem(KEY_DB, JSON.stringify(db)); return true; }
-  catch(e){ showBanner("Could not save: browser storage is full or blocked. Export a backup now and remove large logos."); toast("Save failed"); return false; }
+/* Persist a complete database object. Never throws. */
+function writeDb(next){
+  if (locked) return {ok:false,reason:"Your saved data is unreadable and protected from being overwritten. Download the original or restore a backup first."};
+  if (!storageOk) return {ok:false,reason:"Browser storage is unavailable."};
+  try{ next.exportedAt=nowISO(); localStorage.setItem(KEY_DB, JSON.stringify(next)); return {ok:true}; }
+  catch(e){ return {ok:false,reason:"Browser storage is full or blocked."}; }
 }
-function saveMeta(){ try{ localStorage.setItem(KEY_META, JSON.stringify(meta)); }catch{} }
+/* Apply a change to a copy of the database and save it. The live database only changes if the save succeeds.
+   opts.silent: caller reports failure itself. Returns true on success. */
+function commit(mutator, opts={}){
+  const next=clone(db); mutator(next);
+  const r=writeDb(next);
+  if (r.ok){ db=next; return true; }
+  if (!opts.silent) saveFailed(next, r.reason);
+  commit.lastReason=r.reason; return false;
+}
+async function saveFailed(attempted, reason){
+  const dl = await confirmDlg("Not saved", `<p><b>${esc(reason)}</b> Your change was not applied; what you see is what is stored.</p><p>You can retry, or download a backup file that contains this change so it is not lost.</p>`, "Download unsaved data", false, "Close");
+  if (dl) download(`crm-unsaved-${stamp()}.json`, JSON.stringify(attempted,null,2));
+}
+function saveMeta(){ try{ localStorage.setItem(KEY_META, JSON.stringify(meta)); return true; }catch{ return false; } }
 
 /* ============ Dialog helpers ============ */
 document.addEventListener("click", e => { const c=e.target.closest("[data-close]"); if (c) c.closest("dialog").close(); });
-function confirmDlg(title, bodyHtml, okLabel="Confirm", danger=true){
+function confirmDlg(title, bodyHtml, okLabel="Confirm", danger=true, noLabel="Cancel"){
   return new Promise(res=>{
     const d=$("#dlgConfirm"); $("#cTitle").textContent=title; $("#cBody").innerHTML=bodyHtml;
-    const y=$("#cYes"), n=$("#cNo"); y.textContent=okLabel; y.className="btn "+(danger?"danger":"primary");
+    const y=$("#cYes"), n=$("#cNo"); y.textContent=okLabel; n.textContent=noLabel; y.className="btn "+(danger?"danger":"primary");
     let out=false; const done=v=>{out=v; d.close();};
     y.onclick=()=>done(true); n.onclick=()=>done(false);
     d.addEventListener("close",()=>res(out),{once:true}); d.showModal(); n.focus();
@@ -311,7 +371,7 @@ function renderList(){
   const {key,dir}=ui.sort;
   const val = c => key==="name"?fold(c.name) : key==="status"?STATUS_ORDER[c.status] : key==="lastContact"?lastContact(c.id) : key==="nextAction"?fold(c.nextAction)||null : c.followUpDate;
   rows.sort((a,b)=>{ const x=val(a), y=val(b); if(x==null&&y==null) return fold(a.name).localeCompare(fold(b.name)); if(x==null) return 1; if(y==null) return -1; return (x<y?-1:x>y?1:0)*dir; });
-  const th=(k,l)=>`<th data-sort="${k}" aria-sort="${ui.sort.key===k?(ui.sort.dir>0?"ascending":"descending"):"none"}">${l}<span class="arrow">${ui.sort.key===k?(ui.sort.dir>0?"▲":"▼"):""}</span></th>`;
+  const th=(k,l)=>`<th aria-sort="${ui.sort.key===k?(ui.sort.dir>0?"ascending":"descending"):"none"}"><button type="button" class="thbtn" data-sort="${k}">${l}<span class="arrow" aria-hidden="true">${ui.sort.key===k?(ui.sort.dir>0?"▲":"▼"):""}</span></button></th>`;
   let html;
   if (!db.companies.length){
     html = `<div class="empty"><h3>No companies yet</h3><p>Create your first company, or paste research from ChatGPT.</p><button class="btn primary" data-act="new">+ New company</button> <button class="btn" data-act="paste">Paste from ChatGPT</button></div>`;
@@ -342,8 +402,8 @@ function render(){
 $("#fStatus").innerHTML = `<option value="">All statuses</option>`+STATUSES.map(([k,l])=>`<option value="${k}">${l}</option>`).join("");
 ["#q","#fStatus","#fFollow"].forEach(s=>$(s).addEventListener("input",renderList));
 $("#main").addEventListener("click",e=>{
-  const th=e.target.closest("th[data-sort]");
-  if (th){ const k=th.dataset.sort; ui.sort = ui.sort.key===k ? {key:k,dir:-ui.sort.dir} : {key:k,dir:1}; return renderList(); }
+  const th=e.target.closest("[data-sort]");
+  if (th){ const k=th.dataset.sort; ui.sort = ui.sort.key===k ? {key:k,dir:-ui.sort.dir} : {key:k,dir:1}; renderList(); $(`#main [data-sort="${k}"]`)?.focus(); return; }
   const act=e.target.closest("[data-act]")?.dataset.act;
   if (act==="new") return openNew(); if (act==="paste") return openImport();
   if (act==="clear"){ $("#q").value="";$("#fStatus").value="";$("#fFollow").value=""; return renderList(); }
@@ -352,16 +412,23 @@ $("#main").addEventListener("click",e=>{
 $("#main").addEventListener("keydown",e=>{ if(e.key==="Enter"){ const tr=e.target.closest("tr[data-id]"); if(tr) openProfile(tr.dataset.id);} });
 
 /* ---- New company ---- */
-function openNew(){ const d=$("#dlgName"); $("#newName").value=""; $("#newNameErr").textContent=""; d.showModal(); $("#newName").focus(); }
+async function openNew(){
+  if(locked) return toast("Saving is switched off until your unreadable data is recovered");
+  if(!(await leaveGuard())) return;   // ask BEFORE anything is created; cancelling changes nothing
+  const d=$("#dlgName"); $("#newName").value=""; $("#newNameErr").textContent=""; d.showModal(); $("#newName").focus();
+}
 $("#btnNew").onclick=openNew;
 $("#fName").addEventListener("submit",e=>{
   e.preventDefault(); const name=$("#newName").value.trim();
   if(!name){ $("#newNameErr").textContent="Company name is required."; return; }
-  const c=blankCompany(name); db.companies.push(c); save(); $("#dlgName").close(); toast("Company created"); openProfile(c.id);
+  const c=blankCompany(name);
+  if(!commit(n=>n.companies.push(c))) return;   // failure dialog already shown; name dialog stays open to retry
+  $("#dlgName").close(); toast("Company created"); showProfile(c.id);
 });
 
 /* ============ Profile ============ */
-async function openProfile(id){ if(!(await leaveGuard())) return; ui.view="profile"; ui.id=id; ui.dirty=false; ui.draft={logo:db.companies.find(c=>c.id===id).logo}; render(); window.scrollTo(0,0); }
+async function openProfile(id){ if(!(await leaveGuard())) return; showProfile(id); }
+function showProfile(id){ ui.view="profile"; ui.id=id; ui.dirty=false; ui.draft={logo:db.companies.find(c=>c.id===id).logo}; render(); window.scrollTo(0,0); }
 async function leaveGuard(){
   if (ui.view!=="profile"||!ui.dirty) return true;
   return confirmDlg("Unsaved changes","<p>You have unsaved changes on this profile. Discard them?</p>","Discard changes");
@@ -453,20 +520,21 @@ function validateForm(d){
   ["f_name","f_website","f_email","f_phone","f_clientFolder","f_followUpDate","soc"].forEach(i=>setErr(i,""));
   if(!d.name) bad("f_name","Company name is required.");
   if(d.website && !parseUrl(d.website)) bad("f_website","Enter a valid web address, e.g. https://example.com");
-  if(d.contact.email && !isEmail(d.contact.email)) bad("f_email","Enter a valid email address.");
-  if(d.contact.phone && !isPhone(d.contact.phone)) bad("f_phone","Enter a valid phone number.");
+  contactProblems(d.contact).forEach(([k,m])=>bad("f_"+k,m));
   if(d.clientFolder && !isFolder(d.clientFolder)) bad("f_clientFolder","Use a Windows path (C:\\… or \\\\server\\…) or a link (https://…).");
-  if(d.followUpDate && !/^\d{4}-\d{2}-\d{2}$/.test(d.followUpDate)) bad("f_followUpDate","Enter a valid date.");
+  if(d.followUpDate && !isRealDate(d.followUpDate)) bad("f_followUpDate","Enter a valid date.");
   if(d.social.some(s=>!s.url||!parseUrl(s.url))) bad("soc","Each social link needs a valid web address.");
   return ok;
 }
 async function saveProfile(){
   const c=db.companies.find(x=>x.id===ui.id), d=collectForm();
+  if(locked) return toast("Saving is switched off until your unreadable data is recovered");
   if(!validateForm(d)){ document.querySelector(".err:not(:empty)")?.scrollIntoView({block:"center"}); toast("Please fix the highlighted fields"); return; }
   const wasClient=c.status==="client";
-  Object.assign(c,{name:d.name,industry:d.industry,location:d.location,website:d.website,social:d.social.map(s=>({platform:s.platform||"other",url:s.url})),
-    contact:d.contact,status:d.status,nextAction:d.nextAction,followUpDate:d.followUpDate,research:d.research,notes:d.notes,clientFolder:d.clientFolder,logo:ui.draft.logo,updatedAt:nowISO()});
-  if(save()){ ui.dirty=false; toast(!wasClient&&c.status==="client"?"Converted to client — same profile, history kept":"Saved"); renderProfile(); }
+  // On failure nothing is applied and the form keeps the user's edits (still marked unsaved) so they can retry.
+  if(commit(n=>{ Object.assign(n.companies.find(x=>x.id===ui.id),{name:d.name,industry:d.industry,location:d.location,website:d.website,social:d.social.map(s=>({platform:s.platform||"other",url:s.url})),
+    contact:d.contact,status:d.status,nextAction:d.nextAction,followUpDate:d.followUpDate,research:d.research,notes:d.notes,clientFolder:d.clientFolder,logo:ui.draft.logo,updatedAt:nowISO()}); })){
+    ui.dirty=false; toast(!wasClient&&d.status==="client"?"Converted to client — same profile, history kept":"Saved"); renderProfile(); }
 }
 $("#main").addEventListener("input",e=>{ if(e.target.closest("#pForm")) markDirty(); });
 $("#main").addEventListener("change",async e=>{
@@ -482,7 +550,7 @@ $("#main").addEventListener("click",async e=>{
   if(t.id==="pCopy") return openCopy(ui.id);
   if(t.id==="pDelete"){ const c=db.companies.find(x=>x.id===ui.id), n=interOf(c.id).length;
     if(await confirmDlg("Delete company",`<p>Delete <b>${esc(c.name)}</b> and its ${n} recorded interaction${n===1?"":"s"}? This cannot be undone. Consider downloading a backup first.</p>`,"Delete company")){
-      db.companies=db.companies.filter(x=>x.id!==c.id); db.interactions=db.interactions.filter(x=>x.companyId!==c.id); save(); ui.dirty=false; ui.view="list"; ui.id=null; render(); toast("Company deleted"); } return; }
+      if(commit(n=>{ n.companies=n.companies.filter(x=>x.id!==c.id); n.interactions=n.interactions.filter(x=>x.companyId!==c.id); })){ ui.dirty=false; ui.view="list"; ui.id=null; render(); toast("Company deleted"); } } return; }
   if(t.id==="logoRm"){ ui.draft.logo=null; const n=document.createElement("span"); n.className="logo"; n.id="logoImg"; n.textContent=($("#f_name").value.trim()[0]||"?").toUpperCase(); $("#logoImg").replaceWith(n); t.hidden=true; markDirty(); return; }
   if(t.id==="addSoc"){ $("#socList").insertAdjacentHTML("beforeend",socRow()); markDirty(); return; }
   if(t.matches("[data-rm-soc]")){ t.closest(".soc").remove(); markDirty(); return; }
@@ -491,14 +559,14 @@ $("#main").addEventListener("click",async e=>{
   const li=t.closest("li[data-iid]");
   if(li&&t.matches("[data-edit-i]")) return editInteraction(li.dataset.iid);
   if(li&&t.matches("[data-del-i]")){ const i=db.interactions.find(x=>x.id===li.dataset.iid);
-    if(await confirmDlg("Delete interaction",`<p>Delete the ${esc(CHANNEL_LABEL[i.channel])} interaction from ${esc(fmtDT(i.datetime))}? Last contact will be recalculated.</p>`,"Delete")){ db.interactions=db.interactions.filter(x=>x!==i); save(); refreshCommPanel(); } }
+    if(await confirmDlg("Delete interaction",`<p>Delete the ${esc(CHANNEL_LABEL[i.channel])} interaction from ${esc(fmtDT(i.datetime))}? Last contact will be recalculated.</p>`,"Delete")){ if(commit(n=>{ n.interactions=n.interactions.filter(x=>x.id!==i.id); })) refreshCommPanel(); } }
 });
 function addInteraction(){
   const dt=$("#i_dt").value, sum=$("#i_sum").value.trim(); setErr("inter","");
   if(!dt||isNaN(new Date(dt))) return setErr("inter","Enter a valid date and time.");
   if(!sum) return setErr("inter","A summary is required.");
-  db.interactions.push({id:uuid(),companyId:ui.id,datetime:new Date(dt).toISOString(),channel:$("#i_ch").value,summary:sum,outcome:$("#i_out").value.trim()});
-  if(save()){ toast("Interaction added"); refreshCommPanel(); }
+  const rec={id:uuid(),companyId:ui.id,datetime:new Date(dt).toISOString(),channel:$("#i_ch").value,summary:sum,outcome:$("#i_out").value.trim()};
+  if(commit(n=>n.interactions.push(rec))){ toast("Interaction added"); refreshCommPanel(); }
 }
 /* Re-render only the communication column so unsaved profile edits survive */
 function refreshCommPanel(){
@@ -517,8 +585,8 @@ function editInteraction(iid){
     const dt=$("#ie_dt").value, sum=$("#ie_sum").value.trim();
     if(!dt||isNaN(new Date(dt))) return $("#ie_err").textContent="Enter a valid date and time.";
     if(!sum) return $("#ie_err").textContent="A summary is required.";
-    Object.assign(i,{datetime:new Date(dt).toISOString(),channel:$("#ie_ch").value,summary:sum,outcome:$("#ie_out").value.trim()});
-    if(save()){ $("#dlgInter").close(); toast("Interaction updated"); refreshCommPanel(); }
+    const patch={datetime:new Date(dt).toISOString(),channel:$("#ie_ch").value,summary:sum,outcome:$("#ie_out").value.trim()};
+    if(commit(n=>Object.assign(n.interactions.find(x=>x.id===iid),patch))){ $("#dlgInter").close(); toast("Interaction updated"); refreshCommPanel(); }
   };
   $("#dlgInter").showModal();
 }
@@ -526,7 +594,7 @@ function editInteraction(iid){
 /* ============ ChatGPT import ============ */
 const imp = { rows:[], stage:"paste" };
 $("#btnPaste").onclick=openImport;
-async function openImport(){ if(!(await leaveGuard())) return; imp.rows=[]; imp.stage="paste"; renderImport(); $("#dlgImport").showModal(); }
+async function openImport(){ if(locked) return toast("Saving is switched off until your unreadable data is recovered"); if(!(await leaveGuard())) return; imp.rows=[]; imp.stage="paste"; renderImport(); $("#dlgImport").showModal(); }
 function renderImport(){
   const B=$("#impBody"), Ft=$("#impFoot");
   if(imp.stage==="paste"){
@@ -560,7 +628,7 @@ function cleanIncoming(raw){
   if(rec.website&&!parseUrl(rec.website)){ errors.push(`website "${rec.website}" is not a valid address.`); }
   if(raw.social!=null){ if(!Array.isArray(raw.social)) errors.push("social must be a list."); else raw.social.forEach(s=>{ if(s&&typeof s.url==="string"&&parseUrl(s.url)) rec.social.push({platform:typeof s.platform==="string"&&s.platform.trim()?s.platform.trim():"other",url:s.url.trim()}); else errors.push("A social link has an invalid or missing url."); }); }
   const ct=raw.contact; if(ct!=null){ if(typeof ct!=="object"||Array.isArray(ct)) errors.push("contact must be an object."); else ["person","role","email","phone"].forEach(k=>{ rec.contact[k]=str(ct[k],"contact."+k); }); }
-  if(rec.contact.email&&!isEmail(rec.contact.email)) errors.push(`contact email "${rec.contact.email}" is invalid.`);
+  contactProblems(rec.contact).forEach(([k])=>errors.push(`contact ${k} "${rec.contact[k]}" is invalid.`));
   const rs=raw.research; RESEARCH_KEYS.forEach(([k])=>rec.research[k]=[]);
   if(rs!=null){ if(typeof rs!=="object"||Array.isArray(rs)) errors.push("research must be an object.");
     else RESEARCH_KEYS.forEach(([k])=>{ let v=rs[k]; if(v==null) return; if(typeof v==="string") v=[v]; if(!Array.isArray(v)||v.some(x=>typeof x!=="string")) errors.push(`research.${k} must be a list of text.`); else rec.research[k]=v.map(x=>x.trim()).filter(Boolean); }); }
@@ -680,14 +748,14 @@ function applyImport(){
       }); c.updatedAt=t; res.updated.push(`${nm} (${ds.map(d=>d.label).join(", ")})`);
     });
     const v=validateDb({...db,companies:work}); if(!v.ok) throw new Error(v.errors[0]);
-    const prev=db.companies; db.companies=v.db.companies;
-    if(!save()){ db.companies=prev; throw new Error("The data could not be saved."); }
+    if(!commit(n=>{ n.companies=v.db.companies; },{silent:true})) throw new Error("Nothing was saved: "+commit.lastReason);
   }catch(err){ imp.report={error:err.message}; imp.stage="report"; return renderImport(); }
   imp.report=res; imp.stage="report"; render(); renderImport();
 }
 function renderReport(){
   const r=imp.report;
-  if(r.error){ $("#impBody").innerHTML=`<div class="err"><b>Import failed.</b> ${esc(r.error)} The database was not changed.</div>`; }
+  if(r.error){ $("#impBody").innerHTML=`<div class="err"><b>Import failed.</b> ${esc(r.error)} The database was not changed.</div>`;
+    $("#impFoot").innerHTML=`<button class="btn" data-close>Close</button><button class="btn primary" id="impRetry">Back to preview</button>`; $("#impRetry").onclick=()=>{ imp.stage="preview"; renderImport(); }; return; }
   else { const sec=(l,a)=>a.length?`<h4 style="margin:10px 0 4px">${l} (${a.length})</h4><ul>${a.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
     $("#impBody").innerHTML=`<p><b>Import finished.</b></p>${sec("Created",r.created)}${sec("Updated",r.updated)}${sec("No changes",r.unchanged)}${sec("Skipped",r.skipped)}${sec("Invalid (not imported)",r.invalid)}`; }
   $("#impFoot").innerHTML=`<button class="btn primary" data-close>Done</button>`;
@@ -733,12 +801,15 @@ $("#btnData").onclick=async()=>{ if(!(await leaveGuard())) return; renderData();
 let pendingRestore=null;
 function renderData(msg=""){
   pendingRestore=null;
-  $("#dataBody").innerHTML=`<div class="card"><h3>Backup &amp; export</h3><p>Download the complete database (${db.companies.length} companies, ${db.interactions.length} interactions, logos included) as one dated JSON file.</p>
-    <button class="btn primary" id="dBackup">Download backup</button><div class="note" style="margin-top:6px">${meta.lastBackupAt?"Last backup: "+esc(fmtDT(meta.lastBackupAt)):"No backup made yet."} Browser storage is not a permanent store — back up regularly.</div></div>
-    <div class="card"><h3>Restore / import database</h3><p>Load a backup file. Your current data is backed up automatically before it is replaced.</p>
+  $("#dataBody").innerHTML=(locked
+    ? `<div class="card"><h3>Saved data is unreadable</h3><p>${esc(lockedWhy)}. The original is untouched and saving is switched off. Download it before doing anything else, then restore a valid backup below.</p><button class="btn primary" id="dOrig">Download original stored data</button></div>`
+    : `<div class="card"><h3>Backup &amp; export</h3><p>Download the complete database (${db.companies.length} companies, ${db.interactions.length} interactions, logos included) as one dated JSON file.</p>
+    <button class="btn primary" id="dBackup">Download backup</button><div class="note" style="margin-top:6px">${meta.lastBackupAt?"Last backup: "+esc(fmtDT(meta.lastBackupAt)):"No backup made yet."} Browser storage is not a permanent store — back up regularly.</div></div>`)+`
+    <div class="card"><h3>Restore / import database</h3><p>Load a backup file. ${locked?"The unreadable stored data is downloaded as a file before it is replaced.":"Your current data is backed up automatically before it is replaced."}</p>
     <input type="file" id="dFile" accept=".json,application/json"><div id="dMsg" style="margin-top:8px">${msg}</div></div>`;
   $("#dataFoot").innerHTML=`<button class="btn" data-close>Close</button>`;
-  $("#dBackup").onclick=()=>{ backupFile(); meta.lastBackupAt=nowISO(); saveMeta(); renderBackupNote(); renderData('<div class="note">Backup downloaded.</div>'); };
+  if($("#dOrig")) $("#dOrig").onclick=downloadLockedOriginal;
+  if($("#dBackup")) $("#dBackup").onclick=()=>{ backupFile(); meta.lastBackupAt=nowISO(); const kept=saveMeta(); renderBackupNote(); renderData(kept?'<div class="note">Backup downloaded.</div>':'<div class="note">Backup downloaded, but the "last backup" date could not be stored.</div>'); };
   $("#dFile").onchange=async e=>{
     const f=e.target.files[0]; if(!f) return;
     try{
@@ -753,11 +824,17 @@ function renderData(msg=""){
 }
 async function doRestore(){
   const nw=pendingRestore; if(!nw) return;
-  const ok=await confirmDlg("Replace current data?",`<p>This replaces all <b>${db.companies.length}</b> current companies and <b>${db.interactions.length}</b> interactions with the backup (<b>${nw.companies.length}</b> companies, <b>${nw.interactions.length}</b> interactions).</p><p>A backup of your current data will be downloaded first.</p>`,"Backup and replace");
+  const ok=await confirmDlg("Replace current data?", locked
+    ? `<p>Your saved data is unreadable. It will be downloaded as a file, then replaced with the backup (<b>${nw.companies.length}</b> companies, <b>${nw.interactions.length}</b> interactions).</p>`
+    : `<p>This replaces all <b>${db.companies.length}</b> current companies and <b>${db.interactions.length}</b> interactions with the backup (<b>${nw.companies.length}</b> companies, <b>${nw.interactions.length}</b> interactions).</p><p>A backup of your current data will be downloaded first.</p>`,"Backup and replace");
   if(!ok) return;
   const old=db;
-  if(old.companies.length||old.interactions.length){ backupFile("crm-before-restore"); try{ localStorage.setItem(KEY_SNAP, JSON.stringify(old)); }catch{} }
-  db=nw; if(!save()){ db=old; return renderData('<div class="err">Restore failed: could not save. Your data is unchanged.</div>'); }
+  if(locked) downloadLockedOriginal();
+  else if(old.companies.length||old.interactions.length){ backupFile("crm-before-restore"); }
+  const wasLocked=locked; locked=false;                       // allow this one deliberate replacement
+  const r=writeDb(nw);
+  if(!r.ok){ locked=wasLocked; return renderData(`<div class="err"><b>Restore failed:</b> ${esc(r.reason)} Your current data was not changed.</div>`); }
+  db=nw; if(wasLocked){ lockedRaw=null; showBanner(""); }
   ui.view="list"; ui.id=null; ui.dirty=false; render(); renderData('<div class="note" style="color:var(--ok)">Restore complete.</div>'); toast("Database restored");
 }
 
