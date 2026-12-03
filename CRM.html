@@ -22,15 +22,18 @@ button{cursor:pointer}
 .btn:hover{border-color:var(--muted)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
 .btn.danger{color:var(--danger)}
-.btn.small{padding:2px 8px;font-size:12px}
+.btn{transition:transform .1s ease-out,border-color .15s,background-color .15s}
+.btn:active{transform:scale(.97)}
+.btn.small{padding:2px 8px;font-size:12px;min-height:24px}
+input[aria-invalid=true],select[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--danger)}
 .btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,tr:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 input,select,textarea{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 textarea{resize:vertical;min-height:64px}
 label{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
 .err{color:var(--danger);font-size:12px;margin-top:2px}
-header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-header.top h1{font-size:16px;margin:0 8px 0 0}
-header.top .grow{flex:1;min-width:160px;max-width:360px}
+header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header.top h1{font-size:16px;margin:0 8px 0 0;letter-spacing:-.01em}
+header.top .grow{flex:1;min-width:200px;max-width:360px}
 header.top select{width:auto}
 .spacer{flex:1}
 .backup-note{font-size:12px;color:var(--muted)}
@@ -46,8 +49,10 @@ th .thbtn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;ali
 th .thbtn:hover{color:var(--text)}
 th .thbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .banner .bact{margin:6px 6px 0 0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 th .arrow{opacity:.5;margin-left:4px}
-tbody tr{cursor:pointer}
+tbody tr{cursor:pointer;transition:background-color .12s}
+tbody tr:active{background:var(--line)}
 tbody tr:hover{background:var(--chip)}
 tr:last-child td{border-bottom:0}
 .co{display:flex;align-items:center;gap:10px;font-weight:600}
@@ -61,7 +66,7 @@ tr:last-child td{border-bottom:0}
 .empty h3{color:var(--text);margin:0 0 6px}
 .count{font-size:12px;color:var(--muted);margin:0 2px 8px}
 /* profile */
-.pbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.pbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 -16px 12px;padding:8px 16px;position:sticky;top:var(--hdr,56px);z-index:4;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .pbar h2{margin:0;font-size:18px}
 .pgrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
 @media (max-width:900px){.pgrid{grid-template-columns:1fr}}
@@ -71,7 +76,8 @@ tr:last-child td{border-bottom:0}
 .row.one{grid-template-columns:1fr}
 .row.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .soc{display:grid;grid-template-columns:130px 1fr auto;gap:6px;margin-bottom:6px}
-.logobox{display:flex;align-items:center;gap:10px}
+.logobox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.logobox input[type=file]{max-width:100%;min-width:0}
 .logobox .logo{width:56px;height:56px;font-size:20px}
 .tl{list-style:none;margin:0;padding:0}
 .tl li{border-top:1px solid var(--line);padding:10px 0}
@@ -82,7 +88,16 @@ tr:last-child td{border-bottom:0}
 .dirty{color:var(--warn);font-size:12px}
 /* dialogs */
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);padding:0;width:min(780px,94vw);max-height:90vh;box-shadow:0 12px 40px rgba(0,0,0,.25)}
-dialog::backdrop{background:rgba(10,12,18,.5)}
+dialog::backdrop{background:rgba(10,12,18,.5);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+@media (prefers-reduced-motion:no-preference){
+  dialog[open]{animation:dlgin .18s cubic-bezier(.2,.8,.2,1)}
+  dialog[open]::backdrop{animation:fadein .18s ease-out}
+  @keyframes dlgin{from{opacity:0;transform:translateY(8px) scale(.985)}}
+  @keyframes fadein{from{opacity:0}}
+}
+@media (max-width:700px){header.top{position:static}.pbar{top:0}}
+@media (prefers-reduced-transparency:reduce){header.top,.pbar{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}dialog::backdrop{backdrop-filter:none}}
+@media (prefers-contrast:more){:root{--line:#8a93a6}}
 dialog .dh{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center}
 dialog .dh h3{margin:0;font-size:16px;flex:1}
 dialog .db{padding:16px 18px;overflow:auto;max-height:calc(90vh - 130px)}
@@ -123,6 +138,7 @@ pre.out{background:var(--bg);border:1px solid var(--line);border-radius:6px;padd
   <button class="btn" id="btnData">Import / Export</button>
 </header>
 <div class="banner" id="storageBanner" hidden></div>
+<div id="live" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
 <main id="main"></main>
 
 <dialog id="dlgName"><form method="dialog" id="fName">
@@ -195,7 +211,8 @@ function contactProblems(ct){
 }
 const isFolder = s => /^[a-zA-Z]:[\\/]/.test(s) || /^\\\\[^\\]+\\/.test(s) || !!parseUrl(s);
 const lines = s => String(s||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.setAttribute("role","status"); t.textContent=msg; document.body.append(t); setTimeout(()=>t.remove(),2800); }
+function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.setAttribute("aria-hidden","true"); t.textContent=msg; document.body.append(t); setTimeout(()=>t.remove(),2800);
+  const l=$("#live"); l.textContent=""; setTimeout(()=>{ l.textContent=msg; },30); }
 function download(name, text){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download=name; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
 
 /* ============ Data model ============ */
@@ -436,7 +453,7 @@ async function leaveGuard(){
 async function backToList(){ if(!(await leaveGuard())) return; ui.view="list"; ui.id=null; ui.dirty=false; render(); }
 window.addEventListener("beforeunload",e=>{ if(ui.dirty){ e.preventDefault(); e.returnValue=""; } });
 
-const F = (label,id,val,{type="text",ph="",tag="input"}={}) => `<div><label for="${id}">${label}</label>${tag==="textarea"?`<textarea id="${id}" placeholder="${esc(ph)}">${esc(val)}</textarea>`:`<input id="${id}" type="${type}" value="${esc(val)}" placeholder="${esc(ph)}">`}<div class="err" id="e_${id}"></div></div>`;
+const F = (label,id,val,{type="text",ph="",tag="input"}={}) => `<div><label for="${id}">${label}</label>${tag==="textarea"?`<textarea id="${id}" placeholder="${esc(ph)}">${esc(val)}</textarea>`:`<input id="${id}" type="${type}" value="${esc(val)}" placeholder="${esc(ph)}">`}<div class="err" id="e_${id}" aria-live="polite"></div></div>`;
 function socRow(s={platform:"",url:""}){ return `<div class="soc"><input class="sp" placeholder="Platform (e.g. LinkedIn)" aria-label="Platform" value="${esc(s.platform)}"><input class="su" placeholder="https://…" aria-label="Link" value="${esc(s.url)}"><button class="btn small" type="button" data-rm-soc aria-label="Remove link">✕</button></div>`; }
 function renderProfile(){
   const c = db.companies.find(x=>x.id===ui.id); if(!c){ ui.view="list"; return renderList(); }
@@ -495,7 +512,12 @@ function renderTimeline(cid){
   return `<ul class="tl">${l.map(i=>`<li data-iid="${i.id}"><div class="meta"><b>${esc(fmtDT(i.datetime))}</b><span class="chip">${esc(CHANNEL_LABEL[i.channel])}</span><span class="inline-actions"><button class="btn small" data-edit-i>Edit</button><button class="btn small danger" data-del-i>Delete</button></span></div><div class="sum">${esc(i.summary)}</div>${i.outcome?`<div class="note">Outcome: ${esc(i.outcome)}</div>`:""}</li>`).join("")}</ul>`;
 }
 function markDirty(){ if(!ui.dirty){ ui.dirty=true; $("#dirtyNote").hidden=false; } }
-function setErr(id,msg){ const e=$("#e_"+id); if(e) e.textContent=msg||""; return !msg; }
+function setErr(id,msg){
+  const e=$("#e_"+id); if(e) e.textContent=msg||"";
+  const f=document.getElementById(id); // tie the message to its field so assistive tech announces it
+  if(f&&e){ if(msg){ f.setAttribute("aria-invalid","true"); f.setAttribute("aria-describedby","e_"+id); } else { f.removeAttribute("aria-invalid"); f.removeAttribute("aria-describedby"); } }
+  return !msg;
+}
 function resizeImage(file,max=192){
   return new Promise((res,rej)=>{
     if(!file.type.startsWith("image/")) return rej(new Error("Please choose an image file."));
@@ -840,6 +862,8 @@ async function doRestore(){
 
 /* ============ Boot ============ */
 loadAll(); render();
+/* keep the sticky profile bar directly under the (possibly wrapped) header */
+try{ const h=$("#topbar"); const set=()=>document.documentElement.style.setProperty("--hdr",h.offsetHeight+"px"); new ResizeObserver(set).observe(h); set(); }catch{}
 </script>
 </body>
 </html>
