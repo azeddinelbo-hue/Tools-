@@ -1,6 +1,6 @@
 // Wallpaper editor test: default, empty, max-length, long unbroken word, discreet; mobile (390px) and desktop (1280px); safe zones; PNG size.
 const { chromium } = require('playwright'); const path = require('path'); const fs = require('fs');
-const file = 'file://' + path.resolve(__dirname, '..', 'out', 'The ADHD Year Method', 'More versions', 'Extras', 'Lockscreen-Wallpaper-Editor.html');
+const file = 'file://' + path.resolve(__dirname, '..', 'out', 'The ADHD Year Method', 'Digital edition', 'More versions', 'Extras', 'Lockscreen-Wallpaper-Editor.html');
 const cases = {
   default: {}, empty: { word: '', focus: '', cue: '', close: '' },
   maxlen: { word: 'M'.repeat(14), focus: 'Finish the portfolio and publish it after two friends read it twice. '.slice(0, 70), cue: 'When I sit at my desk: write one paragraph before opening social media or any chat app.'.slice(0, 100), close: 'Progress, not perfection. Ever.'.slice(0, 40) },

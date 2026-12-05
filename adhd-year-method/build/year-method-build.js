@@ -1,4 +1,5 @@
-// The ADHD Year Method V5: 24-page annual system. ONE template, two flags: edition = fillable | print, dated = true | false.
+// The ADHD Year Method V6: 24-page annual system. ONE template, two flags: edition = digital (F) | print, dated = true | false.
+// Digital and print are separate products with their own copy, page map (22-24) and folder.
 // Builds PDFs (Letter/A4, 2027/Undated, print / InkSaver / fillable), the lock-screen wallpaper editor, .ics files and START HERE.
 // Usage: node build/year-method-build.js   (needs playwright; pdf-lib via npm i; fonts: python3 build/make-fonts.py once)
 // Field model: every typed line / tick carries data-n (field name) or data-g+data-v (radio group + value) and data-tu (description).
@@ -14,7 +15,7 @@ const b64 = (f) => fs.readFileSync(path.join(__dirname, 'fonts', f)).toString('b
 const font = b64('fraunces.woff2'); // wallpaper canvas only
 const N = 24, MORE = 'More versions';
 const ICS_URL = process.env.ICS_URL || ''; // public https address of Weekly-Check-2027.ics (Apple/Outlook button). Empty = text instruction only.
-const GCAL = 'https://calendar.google.com/calendar/render?action=TEMPLATE&amp;text=Weekly%20check%20%E2%80%94%20ADHD%20Year%20Method&amp;details=Open%20your%20planner.%20Tick%20Moved%20or%20Paused.%20Write%20one%20line.&amp;recur=RRULE:FREQ%3DWEEKLY';
+const GCAL = 'https://calendar.google.com/calendar/render?action=TEMPLATE&amp;text=Weekly%20check%20%E2%80%94%20ADHD%20Year%20Method&amp;details=Open%20your%20planner.%20Tick%20Tried%20or%20Paused.%20Write%20one%20line.&amp;recur=RRULE:FREQ%3DWEEKLY';
 
 // ---------- state set per build ----------
 let F = true;      // fillable edition
@@ -33,15 +34,17 @@ const fld = (label, hint, n, lines = 1, cls = '') => `<div class="f"><div class=
 const area = (label, hint, lines, cls, n) => `<div class="box ${cls || ''}"><h2 class="lbl">${label}${hint ? ` <em>${hint}</em>` : ''}</h2><div class="lines" style="height:${lines * 30}px"${dn(n, label)}></div></div>`;
 const opts = (a, g, tu) => `<div class="opts">${a.map(t => `<span>${rd(g, slug(t), `${tu}: ${t}`)}${t}</span>`).join('')}</div>`;
 const chips = (a, g, tu) => `<div class="opts chips">${a.map(t => `<span>${cb(`${g}_${slug(t)}`, `${tu}: ${t}`)}${t}</span>`).join('')}</div>`;
-const pg = (n, label) => `<a href="#p${n}">${label || 'page ' + n}</a>`;
+const pg = (n, label) => F ? `<a href="#p${n}">${label || 'page ' + n}</a>` : (label || 'page ' + n);
 const pgs = (arr) => arr.map(n => pg(n, n)).join(' · ');
 // page map (generated references: change here, every reference follows)
-const PG = { home: 2, year: 3, look: 4, dir: 5, seasons: 6, later: 7, example: 8, goal: [9, 12, 15, 18], rec: [10, 13, 16, 19], rev: [11, 14, 17, 20], back: 21, phone: 22, src: 23, cards: 24 };
+const PGD = { home: 2, year: 3, look: 4, dir: 5, seasons: 6, later: 7, example: 8, goal: [9, 12, 15, 18], rec: [10, 13, 16, 19], rev: [11, 14, 17, 20], back: 21, remind: 22, wall: 23, src: 24, cards: 0 };
+const PGP = { home: 2, year: 3, look: 4, dir: 5, seasons: 6, later: 7, example: 8, goal: [9, 12, 15, 18], rec: [10, 13, 16, 19], rev: [11, 14, 17, 20], back: 21, remind: 0, wall: 0, src: 23, cards: 24 };
+let PG = PGD;
 const SEASONS = [1, 2, 3, 4];
-const nav = (active, tgt) => `<span class="yb">${SEASONS.map(n => `<a href="#p${tgt[n - 1]}" class="${active === n ? 'on' : ''}">S${n}</a>`).join('')}<a href="#p20" class="${active === 'Y' ? 'on' : ''}">Year</a></span>`;
-const foot = `<div class="pf"><a href="#p2">Home</a><a href="#p3">Year</a><a href="#p21">Back after a break</a></div>`;
+const nav = (active, tgt) => F ? `<span class="yb">${SEASONS.map(n => `<a href="#p${tgt[n - 1]}" class="${active === n ? 'on' : ''}">S${n}</a>`).join('')}<a href="#p20" class="${active === 'Y' ? 'on' : ''}">Year</a></span>` : `<span class="yb plain">${active === 'Y' ? 'Year review' : 'Season ' + active + ' of 4'}</span>`;
+const FOOT = (n) => F ? `<div class="pf"><a href="#p2">Home</a><a href="#p3">Year map</a><a href="#p21">Back after a break</a></div>` : n === 24 ? '' : `<div class="pf plain">Home, page 2 · Year map, page 3 · Back after a break, page 21</div>`;
 const page = (n, kicker, title, body, note = '', nv = '', type = '') => `<section class="page ${type}" id="p${n}"><header><span class="kicker">${kicker}</span>${nv}<span class="pn">${n} / ${N}</span></header>
-<h1>${title}</h1><div class="body">${body}</div>${note}${foot}</section>`;
+<h1>${title}</h1><div class="body">${body}</div>${note}${FOOT(n)}</section>`;
 const why = (t) => `<div class="why"><b>Why we designed it this way</b> ${t}</div>`;
 const AREAS = ['Money', 'Health', 'Work', 'Home', 'Relationships', 'Rest', 'Something else'];
 
@@ -49,180 +52,201 @@ const AREAS = ['Money', 'Health', 'Work', 'Home', 'Relationships', 'Rest', 'Some
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const D0 = Date.UTC(2027, 0, 4), DAY = 864e5;
 const dd = (ms) => { const d = new Date(ms); return { m: MON[d.getUTCMonth()], d: d.getUTCDate(), y: d.getUTCFullYear() }; };
-const wk = (n, i) => { const a = dd(D0 + ((n - 1) * 13 + i) * 7 * DAY), b = dd(D0 + ((n - 1) * 13 + i) * 7 * DAY + 6 * DAY); return a.m === b.m ? `${a.m} ${a.d}–${b.d}` : `${a.m} ${a.d}–${b.m} ${b.d}`; };
-const range = (n) => { const a = dd(D0 + (n - 1) * 91 * DAY), b = dd(D0 + (n * 91 - 1) * DAY); return n === 4 ? `${a.d} ${a.m} 2027 – ${b.d} ${b.m} ${b.y}` : `${a.d} ${a.m} – ${b.d} ${b.m}`; };
+const wk = (n, i) => { const a = dd(D0 + ((n - 1) * 13 + i) * 7 * DAY), b = dd(D0 + ((n - 1) * 13 + i) * 7 * DAY + 6 * DAY); return a.m === b.m ? `${a.d} to ${b.d} ${a.m}` : `${a.d} ${a.m} to ${b.d} ${b.m}`; };
+const range = (n) => { const a = dd(D0 + (n - 1) * 91 * DAY), b = dd(D0 + (n * 91 - 1) * DAY); return n === 4 ? `${a.d} ${a.m} 2027 to ${b.d} ${b.m} ${b.y}` : `${a.d} ${a.m} to ${b.d} ${b.m}`; };
 
-// "Come back next week": the way back, set up on Home
-const appleBtn = () => !DATED ? '' : ICS_URL ? `<a class="btn" href="${ICS_URL}">Add to Apple or Outlook calendar</a>` : `<span class="small">Apple or Outlook: open <b>Weekly-Check-2027.ics</b> from your download folder.</span>`;
-const comeBack = () => `<div class="box"><h2 class="lbl">Come back next week</h2>
-  <div class="f"><div class="lbl">My weekly check happens when… <em>e.g. Sunday coffee, Monday on the bus</em></div>${fl({ n: 'weekly_when', tu: 'My weekly check happens when' })}</div>
-  ${F ? `<div class="btns"><a class="btn" href="${GCAL}">Add to Google Calendar</a>${appleBtn()}</div>` : `<div class="f"><div class="lbl">I’ll keep this planner by… <em>e.g. the kettle, my laptop</em></div>${fl({ n: 'keep_where', tu: 'I will keep this planner by' })}</div>`}</div>`;
+// Edition-specific helpers (F = digital edition, !F = print edition)
+const SM = () => DATED ? ['Jan–Apr', 'Apr–Jul', 'Jul–Oct', 'Oct–Jan'] : [1, 2, 3, 4].map(n => `Season ${n}`);
+const seas = (n) => `Season ${n}${DATED ? ' · ' + range(n) : ''}`;
+const icsText = () => DATED ? `Apple Calendar or Outlook: use <b>${ICS_URL ? `<a href="${ICS_URL}">Weekly-Check-2027.ics</a>` : 'Weekly-Check-2027.ics'}</b>. See page ${PG.remind} for help.` : `Apple Calendar or Outlook: add a weekly repeating event. See page ${PG.remind} for help.`;
+const gbtn = () => `<div class="btns"><a class="btn" href="${GCAL}">Add a weekly reminder in Google Calendar</a></div>`;
 
 function makePages(Y) {
   const P = [];
+  const pL = F ? 'Fillable PDF' : 'Print at home';
   // 1 Cover
   P.push(`<section class="page cover" id="p1"><div class="kicker">FOR ADULTS WITH ADHD${Y.yr}</div>
-  <div class="mid"><h1>The ADHD<br>Year Method</h1><p class="tag">Start anywhere.<br>Take one useful action.<br>Return whenever you need to.</p>
-  <p class="sub">A flexible, research-informed yearly planner for adults with ADHD. Your first step takes 30 seconds. Use as much or as little as helps.</p>
-  <a class="startbtn" href="#p2">Start → page 2</a></div>
-  <div class="foot"><span>${N} pages</span><span>${F ? 'Fillable PDF' : 'Print &amp; write'}</span><span>Informed by published research</span></div></section>`);
+  <div class="mid"><h1>The ADHD<br>Year Method</h1><p class="tag">Start with one small step.<br>Come back whenever you need to.</p>
+  <p class="sub">A flexible yearly planner for adults with ADHD, with room for changing plans and weeks that don’t go as expected.</p>
+  ${F ? '<a class="startbtn" href="#p2">Start here</a>' : '<p class="startp">Start on page 2.</p>'}</div>
+  <div class="foot"><span>${N} pages</span><span>${pL}</span><span>Informed by published research</span></div></section>`);
 
   // 2 Home
-  P.push(page(2, 'HOME', 'Start in 30 seconds.', `
-  <p class="lead">Write one small thing you can do today. Then go do it.</p>
-  <div class="ask acc"><div class="lbl accl">One thing I can do today</div>${fl({ cls: 'acc', n: 'next_action', tu: 'My next action', fs: 12, h: 38 })}
-   <p class="small">Too big? Make it smaller: open the file, send one message, put it by the door.</p></div>
-  <div class="go">Go do it. The rest can wait.</div>
-  ${F ? '<p class="small">Save the file so it keeps what you typed.</p>' : ''}
-  ${comeBack()}
-  <h3>When you have more time</h3>
-  <div class="energy">
-   <div><b>2 minutes</b><span>Weekly record</span><span class="mp">${PG.rec.map((p, i) => `<a href="#p${p}">S${i + 1}</a>`).join('')}</span><span class="small">${F ? '' : 'pages ' + PG.rec.join(' · ')}</span></div>
-   <div><b>10 minutes</b><span>Plan this season’s goal</span><span class="mp">${PG.goal.map((p, i) => `<a href="#p${p}">S${i + 1}</a>`).join('')}</span><span class="small">${F ? '' : 'pages ' + PG.goal.join(' · ')}</span></div>
-   <a href="#p4"><b>More time</b><span>The year’s direction (pages 4–7)</span></a>
-   <a href="#p21"><b>Been away?</b><span>Start again (page 21)</span></a></div>`, '', '', 'start'));
+  const dest = F
+    ? [['Check this week', SM().map((l, i) => pg(PG.rec[i], `${l} p. ${PG.rec[i]}`)).join('')], ['Choose a goal', SM().map((l, i) => pg(PG.goal[i], `${l} p. ${PG.goal[i]}`)).join('')], ['Plan the year', pg(4, 'Page 4')], ['Back after a break', pg(21, 'Page 21')]]
+    : [['Check this week', 'Year map, page 3.'], ['Choose a goal', 'Find your season on page 3.'], ['Plan the year', 'Pages 4 to 7.'], ['Back after a break', 'Page 21.']];
+  P.push(page(2, 'HOME', 'One thing for today', `
+  <p class="lead">Write one small thing you could do today.</p>
+  <div class="ask acc"><div class="lbl accl">My next step</div>${fl({ cls: 'acc', n: 'next_action', tu: 'My next step', fs: 12, h: 38 })}
+   <p class="small">If it feels too big, make it smaller. For example, open the file you need or put your shoes by the door.</p></div>
+  <p>Try that step when you can. ${F ? 'Save your changes. Replace this answer whenever your next step changes.' : 'Use pencil or a sticky note here so you can change your answer tomorrow.'}</p>
+  <div class="box"><h2 class="lbl">Come back next week</h2>
+   ${F ? `<p>Set one weekly reminder. When it appears, open your saved planner and note what happened that week.</p>${gbtn()}<p class="small">${icsText()}</p>`
+       : `<p>Keep this planner somewhere you already look. Pick a moment you can use each week, such as after Sunday breakfast.</p>${fld('Where I’ll keep it / when I’ll check it', '', 'keep_where', 1)}<p class="small">Use a bookmark or sticky tab to mark your current week.</p>`}</div>
+  <h3>Find what you need</h3>
+  <div class="dest">${dest.map(d => `<div><b>${d[0]}</b><span class="mp">${d[1]}</span></div>`).join('')}</div>`, '', '', 'start'));
 
-  // 3 Year at a glance
-  P.push(page(3, 'YEAR AT A GLANCE', 'Your year at a glance.', `
-  <p class="lead ls">${F ? 'Each season’s goal fills in from its goal page.' : 'Find your season, then go to its pages.'}</p>
+  // 3 Year map
+  P.push(page(3, 'YEAR MAP', 'Your year at a glance', `
+  <p class="lead ls">${F ? 'The goal and smallest step you enter on each goal page also appear here. Choose the dates you’re in.' : 'Find the dates you’re in. The three page numbers take you to your goal, weekly record and review. You don’t need to copy your goal here.'}</p>
   <div class="smap">${SEASONS.map(n => `<div class="sm"><span class="sn2">${n}</span><div class="smd"><b>Season ${n}</b><span>${DATED ? range(n) : ''}</span></div>
-   ${F ? `<div class="f"><div class="lbl">Goal</div>${fl({ n: `s${n}_goal1_name`, tu: `Season ${n} main goal` })}</div><div class="f"><div class="lbl">Smallest version</div>${fl({ n: `s${n}_smallest`, tu: `Season ${n} smallest version` })}</div>` : ''}
-   <div class="smgo"><a href="#p${PG.goal[n - 1]}">Goal</a><a href="#p${PG.rec[n - 1]}">Weekly</a><a href="#p${PG.rev[n - 1]}">Review</a><span class="small">${F ? '' : `pages ${PG.goal[n - 1]} · ${PG.rec[n - 1]} · ${PG.rev[n - 1]}`}</span></div></div>`).join('')}</div>
-  <p class="small">${DATED ? '1–3 Jan are setup days. Each season is 13 weeks, Monday to Sunday. Week 13 is for rest, review or catching your breath. Season 4 ends Sunday 2 Jan 2028.' : 'Each season is 13 weeks. Week 13 is for rest, review or catching your breath.'}</p>`, '', '', 'glance'));
+   ${F ? `<div class="f"><div class="lbl">My goal</div>${fl({ n: `s${n}_goal1_name`, tu: `Season ${n} main goal` })}</div><div class="f"><div class="lbl">My smallest step</div>${fl({ n: `s${n}_smallest`, tu: `Season ${n} smallest step` })}</div>` : ''}
+   <div class="smgo">${pg(PG.goal[n - 1], `Goal, p. ${PG.goal[n - 1]}`)}<span>·</span>${pg(PG.rec[n - 1], `Weekly record, p. ${PG.rec[n - 1]}`)}<span>·</span>${pg(PG.rev[n - 1], `Review, p. ${PG.rev[n - 1]}`)}</div></div>`).join('')}</div>
+  <p class="small">${DATED ? '1 to 3 January are setup days. The four seasons run Monday to Sunday, 13 weeks each. Use the last week of each season to review, rest or keep going. The final season ends on 2 January 2028.' : 'The four seasons are 13 weeks each. Use the last week of each season to review, rest or keep going.'}</p>`, '', '', 'glance'));
 
   // 4 Look back
-  P.push(page(4, 'YEAR · STEP 1 OF 4 · LOOK BACK · 5 MIN · OPTIONAL', 'Proof you can do things.', `
-  <p class="lead ls">Write down a few things from ${Y.past}, big or tiny. Getting through a hard stretch counts. <b>Looking back feels heavy? Skip this page.</b> Nothing later depends on it.</p>
-  <p class="small">Want to see a filled-in plan first? ${pg(8, 'Page 8')}.</p>
-  ${area('What helped?', 'a person, a time of day, a place, a deadline, music…', 3, 'acc', 'back_helped')}
-  <div class="grid g2">${area('Something I did or finished', 'work, home, health, people', 3, '', 'back_did')}${area('Something hard I got through', 'if you want to remember it', 3, '', 'back_hard')}</div>
-  <div class="grid g2">${area('Something that surprised me', '', 3, '', 'back_more')}${area('Something I’d like to make easier this year', '', 3, '', 'back_less')}</div>`,
-  why('Expecting to succeed is linked to starting more easily, and low expectation is linked to procrastination in ADHD. This page is your evidence.')));
+  P.push(page(4, 'YEAR · LOOK BACK · OPTIONAL', 'What helped last year?', `
+  <p class="lead ls">You can answer one question or skip this page. A few words are enough.</p>
+  <p class="small">Want an example? See ${pg(8, 'page 8')}.</p>
+  ${area('Something that made things easier', 'A person, a place, music, a deadline or a time of day.', 2, 'acc', 'back_helped')}
+  ${area('Something that went well', '', 2, '', 'back_did')}
+  ${area('Something I handled', '', 2, '', 'back_hard')}
+  ${area('Something that surprised me', '', 2, '', 'back_more')}
+  ${area('Something I’d like to make easier this year', '', 2, '', 'back_less')}`));
 
   // 5 Direction
-  P.push(page(5, 'YEAR · STEP 2 OF 4 · DIRECTION · 5 MIN', 'Where is this year heading?', `
-  <p class="lead ls">Stuck? Tick a word and write one line. Short is fine, and <i>I don’t know yet</i> is a fine answer. You can change it in any review.</p>
-  <div class="box"><h2 class="lbl">What matters most to me this year? <em>e.g. health and steady income</em></h2>${chips(AREAS, 'matters', 'What matters most this year')}<div class="lines" style="height:90px"${dn('dir_matters', 'What matters most to me this year')}></div></div>
-  ${area('What do I want to change?', 'e.g. inconsistent work and sleep', 3, '', 'dir_change')}
-  ${area('What can wait this year?', 'e.g. starting new side projects', 3, 'acc', 'dir_not')}`,
-  `<div class="small">Choosing what can wait protects the rest.</div>`));
+  P.push(page(5, 'YEAR · DIRECTION', 'What would make this year better?', `
+  <p class="lead ls">If you’re not sure where to start, choose one area. You can change your mind later.</p>
+  ${opts(AREAS, 'dir_area', 'Area for this year')}
+  ${area('What matters to me this year?', '', 3, '', 'dir_matters')}
+  ${area('What would I like to change?', '', 3, '', 'dir_change')}
+  ${area('What can wait for now?', '', 3, '', 'dir_not')}`,
+  `<p class="small">You can write “I don’t know yet” and come back to this page another time.</p>`));
 
   // 6 Season ideas
-  P.push(page(6, 'YEAR · STEP 3 OF 4 · SEASONS · 5 MIN · OPTIONAL', 'What might each season focus on?', `
-  <p class="small">Your direction (${pg(5, 'page 5')}) stays all year. A season focus is one step toward it.</p>
+  P.push(page(6, 'YEAR · SEASON IDEAS · OPTIONAL', 'Ideas for the year', `
   ${area('One year from now, I’d be glad if…', '', 2, '', 'year_glad')}
-  <p class="lead ls"><b>Only the season you’re in needs a plan.</b> The others can stay blank, and you can change any of them later.</p>
-  ${SEASONS.map(n => area(`Season ${n} focus`, DATED ? range(n) : '', 2, '', `s${n}_focus`)).join('')}`));
+  <p class="lead ls">Plan only the season you’re in. These are ideas, not commitments. Leave future seasons blank if you prefer.</p>
+  ${SEASONS.map(n => area(seas(n), '', 2, 'quiet', `s${n}_focus`)).join('')}`));
 
-  // 7 What can wait
-  P.push(page(7, 'YEAR · STEP 4 OF 4 · PROTECT · 5 MIN', 'What can wait, and what can’t.', `
-  <p class="lead ls">Your season goal is the one thing you’re improving. Real deadlines still happen. Keep them here so they don’t get lost.</p>
-  <div class="box"><h2 class="lbl">Ideas for later <em>Good ideas can wait. Waiting isn’t abandoning.</em></h2>
-   <div class="ctab"><div class="ch two"><span>Idea</span><span>Look again in (optional)</span></div>${Array.from({ length: 7 }, (_, i) => `<div class="cr two">${fl({ n: `idea_${i + 1}`, tu: `Idea ${i + 1}` })}${fl({ n: `idea_${i + 1}_when`, tu: `Idea ${i + 1}: look again in` })}</div>`).join('')}</div></div>
-  <div class="box"><h2 class="lbl">Real deadlines <em>Bills, forms, appointments: things that happen whatever the plan says.</em></h2>
-   <div class="ctab"><div class="ch"><span>What</span><span>By when</span><span>First step</span></div>${Array.from({ length: 5 }, (_, i) => `<div class="cr">${fl({ n: `due_${i + 1}_what`, tu: `Deadline ${i + 1}: what` })}${fl({ n: `due_${i + 1}_when`, tu: `Deadline ${i + 1}: by when` })}${fl({ n: `due_${i + 1}_step`, tu: `Deadline ${i + 1}: first step` })}</div>`).join('')}</div>
-   <p class="small">Put real deadlines in your calendar too. Your calendar can remind you. This page can’t.</p></div>
-  <div class="note"><b>Missed tracking?</b> Skip it. <b>Missed a real deadline?</b> Check what’s still due here, today.</div>`));
+  // 7 Ideas and obligations
+  P.push(page(7, 'YEAR · IDEAS AND OBLIGATIONS', 'What matters, and what can wait?', `
+  <p class="lead ls">Choose one main goal to work on. Your usual responsibilities still matter.</p>
+  <div class="box"><h2 class="lbl">Ideas for later</h2><p class="small">Write an idea here if you don’t want to lose it. You can come back to it at the next season review.</p>
+   <div class="ctab"><div class="ch two"><span>Idea</span><span>Look again in (if useful)</span></div>${Array.from({ length: 6 }, (_, i) => `<div class="cr two">${fl({ n: `idea_${i + 1}`, tu: `Idea ${i + 1}` })}${fl({ n: `idea_${i + 1}_when`, tu: `Idea ${i + 1}: look again in` })}</div>`).join('')}</div></div>
+  <div class="box"><h2 class="lbl">Things I need to take care of</h2>
+   <div class="ctab"><div class="ch"><span>What</span><span>Due date</span><span>First step</span></div>${Array.from({ length: 5 }, (_, i) => `<div class="cr">${fl({ n: `due_${i + 1}_what`, tu: `Thing ${i + 1}: what` })}${fl({ n: `due_${i + 1}_when`, tu: `Thing ${i + 1}: due date` })}${fl({ n: `due_${i + 1}_step`, tu: `Thing ${i + 1}: first step` })}</div>`).join('')}</div>
+   <p class="small">${F ? 'Keep time-sensitive commitments in the calendar you already use. Add an alert if you need one.' : 'Put important due dates in the diary or calendar you already check. Keep this list short.'}</p></div>
+  <p class="small">If you miss a deadline, check what still needs to be done. You don’t need to fill in missed planner entries.</p>`));
 
-  // 8 Example
-  P.push(page(8, 'EXAMPLE · SAM’S YEAR, FILLED IN', 'Here’s what a simple plan looks like.', `
-  <div class="box ex"><div class="lbl">Direction (page 5)</div><p class="hw">Matters most: steady income. Change: start more of what I mean to. Can wait: new side projects.</p></div>
-  <div class="box ex"><div class="lbl">Season 1, main goal (page 9)</div><p class="hw"><b>What I want:</b> publish my portfolio. <b>Success:</b> 3 projects online. <b>Regularly:</b> 20 minutes after lunch.<br>
-   <b>Smallest version:</b> open the folder and pick one image. <b>To remember:</b> if I finish lunch, then I open the portfolio folder.<br>
-   <b>Small reward:</b> a favourite song right after.</p></div>
-  <div class="box ex"><div class="lbl">Weekly record (page 10)</div>
-   <div class="etab"><div class="eh"><span>Week</span><span>Moved?</span><span>What happened</span><span>Next step</span></div>
-   ${[['Jan 4–10', 1, 'Picked images for project 1', 'Write its caption'], ['Jan 11–17', 1, 'Project 1 online', 'Start project 2'], ['Jan 18–24', 0, '—', 'Smallest version: pick one image'], ['Jan 25–31', 1, 'Project 2 half done', '—']].map(r => `<div class="er"><span>${r[0]}</span><span>${r[1] ? 'Moved' : 'Paused'}</span><span>${r[2]}</span><span>${r[3]}</span></div>`).join('')}</div>
-   <p class="hw hs">The third week was a pause. Sam skipped the catch-up and restarted with the smallest version.</p></div>
-  <div class="box ex"><div class="lbl">Season 1 review (page 11)</div><p class="hw"><b>What moved:</b> 3 projects online by week 11. <b>This goal is:</b> Finished. <b>Next season’s goal:</b> send the portfolio to 5 studios.</p></div>
-  <div class="box ex"><div class="lbl">Goals I finished or changed (page 9)</div><p class="hw">Publish my portfolio · weeks 1–11 · finished. Weeks 12–13 were for rest. One line went to the year record (page 20).</p></div>
-  <p class="small">Your plan can be shorter than this. One line per box is plenty.</p>`));
+  // 8 Worked example
+  const ex = (title, rows) => `<div class="box ex"><div class="lbl">${title}</div><div class="kv">${rows.map(r => `<b>${r[0]}</b><span>${r[1]}</span>`).join('')}</div></div>`;
+  P.push(page(8, 'WORKED EXAMPLE', 'A simple plan, filled in', `
+  <p class="lead ls">Sam wants to publish a portfolio so they can apply for work. This is one way to use the pages.</p>
+  ${ex('Year direction', [['What matters', 'Steady income.'], ['What I want to change', 'Finish more of the projects I start.'], ['What can wait', 'New side projects.']])}
+  ${ex('Season goal', [['My goal', 'Publish my portfolio.'], ['I’ll know it’s done when', 'Three projects are online.'], ['What I’ll usually do', 'Work for 20 minutes after lunch.'], ['My smallest step', 'Choose one project image.'], ['What will remind me', 'When I finish lunch, open the portfolio folder.'], ['A small reward', 'Listen to a favourite song after the work session.']])}
+  <div class="box ex"><div class="lbl">Weekly record</div>
+   <div class="etab"><div class="eh"><span>Week</span><span>Status</span><span>What happened</span><span>Idea for next time</span></div>
+   ${[['4 to 10 Jan', 'Tried', 'Chose images for project 1.', 'Write the caption.'], ['11 to 17 Jan', 'Tried', 'Published project 1.', 'Start project 2.'], ['18 to 24 Jan', 'Paused', '', ''], ['25 to 31 Jan', 'Tried', 'Chose images for project 2.', 'Finish its layout.']].map(r => `<div class="er"><span>${r[0]}</span><span>${r[1]}</span><span>${r[2]}</span><span>${r[3]}</span></div>`).join('')}</div>
+   <p class="hw hs">Sam paused in week 3 and picked up again in week 4.</p></div>
+  ${ex('Season review', [['What I did, finished or learned', 'All three projects were online by week 11.'], ['Decision', 'Finished.'], ['Next season’s goal', 'Send the portfolio to five studios.']])}
+  ${ex('Finished goal record', [['Publish my portfolio', 'Weeks 1 to 11 · Three projects online.']])}
+  <p class="small">Your answers can be much shorter than these.</p>`));
 
-  // seasons
-  const goals = (n, p) => page(p, `SEASON ${n} · PLAN · 10 MIN`, `<span class="big">${n}</span> Season ${n}: my goal`, `
-   <div class="g2 head">${DATED ? `<div class="f"><div class="lbl">Season ${n}</div><div class="static">${range(n)}</div></div>` : fld(`Season ${n} starts`, '', `s${n}_start`)}${fld('Focus idea', 'from page 6', `s${n}_focus`, 2)}</div>
-   ${n === 4 ? `<div class="box acc fin"><b>Before choosing something new: is there something worth finishing?</b></div>` : ''}
-   <p class="lead ls">${n === 1 ? '<b>One main goal to work on.</b> Ideas wait on page 7. Real deadlines still count: they’re on page 7 too.' : '<b>Same goal as last season?</b> Write its name and leave the rest blank. Your earlier plan still stands.'}</p>
-   <div class="gc">${fld('What do I want?', 'my main goal', `s${n}_goal1_name`)}
-    ${fld('What does success look like?', 'something I can point to, e.g. “3 projects online”', `s${n}_success`, 2)}
-    <div class="r">${fld('What will I do regularly?', 'e.g. 20 min after lunch', `s${n}_regular`, 2)}${fld('My smallest version', 'so small it’s hard to skip, e.g. “open the folder”', `s${n}_smallest`, 2)}</div>
-    ${fld('What will help me remember?', `an alarm, a place, “if … then …”. Make it a card: page ${PG.cards}`, `s${n}_cue`, 2)}
-    ${fld('Small reward right after (optional)', 'e.g. a favourite song', `s${n}_reward`)}</div>
-   <div class="box log"><h2 class="lbl">Goals I finished or changed <em>Finished or changed your goal? Write the old one here first, then the new one above. Rough weeks are fine.</em></h2>
+  // season pages
+  const goals = (n, p) => page(p, `SEASON ${n} · GOAL`, `<span class="big">${n}</span> Season ${n}: my goal`, `
+   <div class="g2 head">${DATED ? `<div class="f"><div class="lbl">Season ${n}</div><div class="static">${range(n)}</div></div>` : fld(`Season ${n} starts`, '', `s${n}_start`)}${F ? fld('Idea from my year plan', '', `s${n}_focus`, 2, 'quiet') : '<p class="small">If you already wrote an idea for this season on page 6, you can use it.</p>'}</div>
+   <p class="lead ls">${n === 4 ? '<b>Is there something you’d like to finish before choosing a new goal?</b> ' : ''}${n === 1 ? 'Choose one goal you want to work on. Your other responsibilities still count.' : 'Keeping the same goal? You can use your earlier plan and change only what needs changing.'}</p>
+   <div class="gc">${fld('My main goal', '', `s${n}_goal1_name`, 1, 'acc')}
+    ${fld('I’ll know it’s done when…', 'For example, three projects are online.', `s${n}_success`, 2)}
+    ${fld('What I’ll usually do', 'For example, work for 20 minutes after lunch.', `s${n}_regular`, 2)}
+    ${fld('My smallest step', 'For example, choose one image.', `s${n}_smallest`, 1)}
+    ${fld('What will remind me', 'For example, when I finish lunch, I’ll open the project folder.', `s${n}_cue`, 2)}
+    <p class="small">${F ? `For help setting reminders, see ${pg(PG.remind, 'page ' + PG.remind)}.` : `If a note would help, make a reminder card on page ${PG.cards}.`}</p>
+    ${fld('A small reward, if it helps', 'For example, a favourite song after the work session.', `s${n}_reward`)}</div>
+   <div class="box log"><h2 class="lbl">Goals I finished or changed</h2><p class="small">Before replacing a goal, keep a short note of what happened. Approximate dates are fine.</p>
     <div class="lg lh"><span>Goal</span><span>Weeks</span><span>What happened</span></div>
-    ${[1, 2, 3, 4].map(r => `<div class="lg">${fl({ n: `s${n}_log${r}_goal`, tu: `Goals finished or changed ${r}: goal` })}${fl({ n: `s${n}_log${r}_weeks`, tu: `Goals finished or changed ${r}: weeks, e.g. 1 to 11` })}${fl({ n: `s${n}_log${r}_outcome`, tu: `Goals finished or changed ${r}: what happened` })}</div>`).join('')}</div>`, '', nav(n, PG.goal), 'plan');
+    ${[1, 2, 3, 4].map(r => `<div class="lg">${fl({ n: `s${n}_log${r}_goal`, tu: `Goals finished or changed ${r}: goal` })}${fl({ n: `s${n}_log${r}_weeks`, tu: `Goals finished or changed ${r}: weeks, e.g. 1 to 11` })}${fl({ n: `s${n}_log${r}_outcome`, tu: `Goals finished or changed ${r}: what happened` })}</div>`).join('')}
+    <p class="small">${F ? 'If you need more room, keep an extra note with your planner.' : 'If you need more room, use the margin or a separate note.'}</p></div>`, '', nav(n, PG.goal), 'plan');
 
-  const tracker = (n, p) => page(p, `SEASON ${n} · WEEKLY · 2 MIN`, `<span class="big">${n}</span> Season ${n}: weekly record`, `
-   <p class="lead ls"><b>Missed weeks stay blank. No catch-up.</b>${n === 4 ? ' Busy month? Keep the smallest version.' : ''}</p>
-   <div class="trk"><div class="tr th"><span>Wk</span><span>${DATED ? 'Dates' : 'Week of'}</span><span>Moved</span><span>Paused</span><span class="l">What happened <em>a number, a few words or a milestone</em></span><span class="l">Next step <em>(optional)</em></span></div>
-   <div class="hintrow">Moved = you did something toward it, even tiny · Paused = not this week</div>
-   ${Array.from({ length: 13 }, (_, i) => { const p2 = String(i + 1).padStart(2, '0'), pre = `s${n}_w${p2}`, last = i === 12; return `<div class="tr${last ? ' flex' : ''}"><span>${i + 1}</span><span class="dt">${DATED ? wk(n, i) : fl({ cls: 'g', n: `${pre}_date`, tu: `Season ${n} week ${i + 1}: dates` })}</span><span>${rd(`${pre}_status`, 'moved', `Season ${n} week ${i + 1}: moved`)}</span><span>${rd(`${pre}_status`, 'paused', `Season ${n} week ${i + 1}: paused`)}</span><div class="tc">${last ? '<em class="wk13">Rest, review or adjust</em>' : ''}${fl({ cls: 'g m', n: `${pre}_what`, tu: `Season ${n} week ${i + 1}: what happened`, h: last ? 28 : 40 })}</div><div class="tc">${last ? `<em class="wk13">Review: ${pg(PG.rev[n - 1], 'page ' + PG.rev[n - 1])}</em>` : ''}${fl({ cls: 'g m', n: `${pre}_next`, tu: `Season ${n} week ${i + 1}: next step`, h: last ? 28 : 40 })}</div></div>`; }).join('')}</div>
-   <div class="g2 pk"><div class="rule"><b>Each week:</b> tick Moved or Paused, then write one line. That’s it. This is a record, not a to-do list: your next action lives on Home (page 2).${F ? '' : ' Tip: mark this week with a pencil dot or a sticky tab.'}</div><div class="rule been"><b>Been away?</b> ${pg(21, 'Page 21')}</div></div>`, '', nav(n, PG.rec), 'track');
+  const tracker = (n, p) => page(p, `SEASON ${n} · WEEKLY RECORD`, `<span class="big">${n}</span> Season ${n}: weekly record`, `
+   <p class="lead ls"><b>Missed weeks stay blank. No catch-up.</b></p>
+   <p class="ts">Find this week. Mark Tried if you did something toward your goal, even if it didn’t work out. Mark Paused if you set the goal aside. You can leave both blank.</p>
+   <p class="ts">Write a few words about what happened. The last column is only for an idea you want to keep. Your next action belongs on page 2.</p>
+   <div class="trk"><div class="tr th"><span>Week</span><span>Dates</span><span>Tried</span><span>Paused</span><span class="l">What happened</span><span class="l">Idea for next time <em>(optional)</em></span></div>
+   ${Array.from({ length: 13 }, (_, i) => { const p2 = String(i + 1).padStart(2, '0'), pre = `s${n}_w${p2}`; return `<div class="tr"><span>${i + 1}</span><span class="dt">${DATED ? wk(n, i) : fl({ cls: 'g', n: `${pre}_date`, tu: `Season ${n} week ${i + 1}: dates` })}</span><span>${rd(`${pre}_status`, 'tried', `Season ${n} week ${i + 1}: tried`)}</span><span>${rd(`${pre}_status`, 'paused', `Season ${n} week ${i + 1}: paused`)}</span><div class="tc">${fl({ cls: 'g m', n: `${pre}_what`, tu: `Season ${n} week ${i + 1}: what happened`, h: 38 })}</div><div class="tc">${fl({ cls: 'g m', n: `${pre}_next`, tu: `Season ${n} week ${i + 1}: idea for next time`, h: 38 })}</div></div>`; }).join('')}</div>
+   <p class="small">Week 13: rest, review or keep going. Review on ${pg(PG.rev[n - 1], 'page ' + PG.rev[n - 1])}. ${n === 4 ? 'Busy weeks? Use the smallest step from your goal page. ' : ''}Back after a break? ${pg(21, 'Page 21')}.</p>`, '', nav(n, PG.rec), 'track');
 
-  const linkNote = (nextPage) => F ? `fills in on page ${nextPage}` : `go to page ${nextPage}`;
-  const review = (n, p, ttl, extra) => page(p, `SEASON ${n} · REVIEW · 2 MIN · MORE IF YOU WANT`, `<span class="big">${n}</span> ${ttl}`, `
-   <p class="lead ls"><b>The first box is enough.</b></p>
-   <div class="box acc rv"><h2 class="lbl">The 2-minute review</h2>${fld('What moved this season?', '', `s${n}_r_moved`, 2)}
-    <div class="drow"><span class="lbl">This goal is:</span>${opts(['Finished', 'Keep going', 'Make it smaller', 'Try another way', 'Let it go'], `s${n}_outcome`, `Season ${n} goal outcome`)}</div></div>
-   <p class="small">Finished? Well done. Note it in <i>Goals I finished or changed</i> (${pg(PG.goal[n - 1], 'page ' + PG.goal[n - 1])}).${F ? '' : ' Want a year record? Copy the “What moved” line to page 20.'}</p>
-   <div class="grid g2">${area('What worked, what didn’t', '', 4, '', `s${n}_r_worked`)}${area('What changed in my life or commitments', '', 4, '', `s${n}_r_changed`)}</div>
-   ${extra}
-   ${F ? `<div class="box"><div class="lbl">Next season’s goal <em>${linkNote(PG.goal[n])}</em></div>${fl({ n: `s${n + 1}_goal1_name`, tu: `Season ${n + 1} main goal` })}</div>` : `<p class="note"><b>Next:</b> choose next season’s goal on page ${PG.goal[n]}.</p>`}
-   <div class="note"><b>Priorities changed completely?</b> Rewrite page 5 and choose this season’s goal again. <b>Didn’t go to plan?</b> That’s useful to know. Pick one option above and carry on.</div>`, '', nav(n, PG.rev), 'review');
-  P.push(goals(1, 9), tracker(1, 10), review(1, 11, 'Season 1 review', `<div class="box"><h2 class="lbl">Does my yearly direction (page 5) still fit? <em>No direction written? Skip this.</em></h2>${opts(['Yes', 'Adjust it'], 's1_direction_fit', 'Direction still fits')}</div>`));
-  P.push(goals(2, 12), tracker(2, 13), review(2, 14, 'Season 2 review and half-year check', `<div class="box"><h2 class="lbl">Half-year check: what would make the next few months better?</h2><div class="lines" style="height:60px"${dn('s2_halfyear', 'Half-year check')}></div>${opts(['Direction still fits', 'Adjust direction', 'Start fresh for the second half'], 's2_direction_fit', 'Half-year direction check')}</div>`));
-  P.push(goals(3, 15), tracker(3, 16), review(3, 17, 'Season 3 review and year-end focus', `<div class="box"><div class="lbl">One thing I could finish before the year ends <em>Finishing something already started is often easier than starting something new.</em></div>${fl({ n: 's3_yearend_outcome', tu: 'One thing I could finish before the year ends' })}</div>`));
+  const review = (n, p, extra) => page(p, `SEASON ${n} · REVIEW`, `<span class="big">${n}</span> Before the next season`, `
+   <p class="lead ls">A short answer to the first question is enough.</p>
+   <div class="box acc rv"><h2 class="lbl">What did I do, finish or learn this season?</h2>${fl({ n: `s${n}_r_moved`, tu: `Season ${n}: what I did, finished or learned`, lines: 2 })}
+    <div class="drow"><span class="lbl">Choose one, if useful:</span>${opts(['Finished', 'Keep going', 'Make it smaller', 'Try another way', 'Let it go'], `s${n}_outcome`, `Season ${n} goal outcome`)}</div></div>
+   <div class="grid g2">${area('What helped?', '', 3, '', `s${n}_r_worked`)}${area('What changed, or got in the way?', '', 3, '', `s${n}_r_changed`)}</div>
+   ${extra}`,
+   `<p class="small">${F ? `Your first answer also appears in your year record.` : `Keep this review as a record. You don’t need to copy it to the year review.`}</p><p class="small">${F ? pg(PG.goal[n], 'Choose or keep your next goal') + '.' : `Choose or keep your next goal on page ${PG.goal[n]}.`}</p>`, nav(n, PG.rev), 'review');
+  P.push(goals(1, 9), tracker(1, 10), review(1, 11, `<div class="box"><h2 class="lbl">Does my yearly direction still fit?</h2>${opts(['Yes', 'I want to change it'], 's1_direction_fit', 'Direction still fits')}<p class="small">If you never chose a direction, skip this question.</p></div>`));
+  P.push(goals(2, 12), tracker(2, 13), review(2, 14, `<div class="box"><h2 class="lbl">What would make the next few months better?</h2><div class="lines" style="height:60px"${dn('s2_halfyear', 'What would make the next few months better?')}></div>${opts(['Keep my direction', 'Adjust it', 'Start fresh'], 's2_direction_fit', 'Direction for the second half')}</div>`));
+  P.push(goals(3, 15), tracker(3, 16), review(3, 17, `<div class="box"><div class="lbl">One thing I could finish before the year ends <em>You can choose something you already started.</em></div>${fl({ n: 's3_yearend_outcome', tu: 'One thing I could finish before the year ends' })}</div>`));
   P.push(goals(4, 18), tracker(4, 19));
 
-  // 20 Season 4 review + the year
-  P.push(page(20, 'SEASON 4 · REVIEW · THEN THE YEAR', 'Close the season. Look at the year.', `
-  <div class="box acc rv"><h2 class="lbl">Season 4: the 2-minute review</h2>${fld('What moved this season?', '', 's4_r_moved', 2)}
-   <div class="drow"><span class="lbl">This goal is:</span>${opts(['Finished', 'Keep going', 'Make it smaller', 'Try another way', 'Let it go'], 's4_outcome', 'Season 4 goal outcome')}</div></div>
-  <div class="box"><h2 class="lbl">Things I made happen this year <em>${F ? 'Fills in from each season’s review.' : 'One line per season, if you want.'}</em></h2>
-   <div class="yrec">${SEASONS.map(n => `<div class="yr"><span class="sn">${n}</span><div class="f grow"><div class="lbl">Season ${n}${DATED ? ' · ' + range(n) : ''}</div>${fl({ n: `s${n}_r_moved`, tu: `Season ${n}: what moved` })}</div></div>`).join('')}</div></div>
-  <p class="lead ls"><b>Optional: the year in view.</b> Skip it if you’re done.</p>
+  // 20 Season 4 review + annual review
+  P.push(page(20, 'SEASON 4 · REVIEW · THE YEAR', 'What I did this year', `
+  <div class="box acc rv"><h2 class="lbl">Season 4 review</h2>${fld('What did I do, finish or learn this season?', '', 's4_r_moved', 2)}
+   <div class="drow"><span class="lbl">Choose one, if useful:</span>${opts(['Finished', 'Keep going', 'Make it smaller', 'Try another way', 'Let it go'], 's4_outcome', 'Season 4 goal outcome')}</div></div>
+  <div class="box"><h2 class="lbl">Highlights from the year</h2>
+   <p class="small">${F ? 'Your first answer from each season review also appears here. You don’t need to enter it twice.' : 'Look back at the season reviews if you want to. Add only a few words you’d like to remember. You can leave this section blank.'}</p>
+   <div class="yrec">${SEASONS.map(n => `<div class="yr"><span class="sn">${n}</span><div class="f grow"><div class="lbl">${seas(n)}</div>${fl({ n: F ? `s${n}_r_moved` : `hl_s${n}`, tu: `Season ${n}: highlight` })}</div></div>`).join('')}</div></div>
+  <h3>A few things I want to remember</h3>
   <div class="grid g2">${area('A first step I took', '', 2, '', 'yr_first')}${area('A result I’m glad of', '', 2, '', 'yr_result')}</div>
-  <div class="grid g2">${area('A time I came back after a break', '', 3, '', 'yr_back')}${area('What I learned about how I work', '', 3, '', 'yr_learned')}</div>
-  ${area('Where I’ll start next year', '', 2, '', 'next_year')}
-  <div class="note"><b>Finished the year?</b> Use this direction again or write a new one on page 5. Copy any Ideas for later (page 7) you still want into next year’s planner. <b>Priorities changed completely?</b> Rewrite page 5.</div>`, '', nav('Y', PG.rev), 'review'));
+  <div class="grid g2">${area('A time I started again', '', 2, '', 'yr_back')}${area('Something that helped me work', '', 2, '', 'yr_learned')}</div>
+  ${area('Where I’d like to start next year', '', 2, '', 'next_year')}`,
+  `<p class="small">When you’re ready for a new year, keep what worked and bring forward any ideas you still want to use.</p>`, nav('Y', PG.rev), 'review'));
 
   // 21 Back after a break
-  P.push(page(21, 'ANY TIME · NO CATCH-UP NEEDED', 'Back after a break? Start here.', `
-  <p class="lead">Weeks or months can go by. <b>Missed weeks stay blank. Nothing needs catching up.</b> Do these two things, right here.</p>
+  P.push(page(21, 'ANY TIME', 'Back after a break?', `
+  <p class="lead">Leave the missed weeks alone. Check what needs attention today.</p>
   <div class="restart">
-   <div><span class="num sage">1</span><div class="f grow"><div class="lbl">One thing that needs attention today</div>${fl({ n: 'restart_attention', tu: 'One thing that needs attention today' })}</div></div>
-   <div class="accsage"><span class="num sage">2</span><div class="f grow"><div class="lbl">The smallest useful thing I can do</div>${fl({ n: 'restart_smallest', tu: 'The smallest useful thing I can do', cls: 'acc' })}</div></div></div>
-  <p class="small">Try that first. Then tick a circle: that counts as coming back.</p>
-  <div class="log"><div class="lbl">Times I came back <em>no dates · tick one each time</em></div><div class="ticks">${Array.from({ length: 12 }, (_, i) => cb(`restart_log_${String(i + 1).padStart(2, '0')}`, `Time I came back ${i + 1}`)).join('')}</div></div>
+   <div><span class="num sage">1</span><div class="f grow"><div class="lbl">One thing I need to take care of</div>${fl({ n: 'restart_attention', tu: 'One thing I need to take care of' })}</div></div>
+   <div class="accsage"><span class="num sage">2</span><div class="f grow"><div class="lbl">My smallest useful step</div>${fl({ n: 'restart_smallest', tu: 'My smallest useful step', cls: 'acc' })}</div></div></div>
+  <p class="small">${F ? 'Try that step first. You can replace these answers the next time you return.' : 'Try that step first. Use a sticky note or pencil if you want to write an answer. You can also do this without writing.'}</p>
+  <div class="log"><div class="lbl">Times I came back <em>optional</em></div><div class="ticks">${Array.from({ length: 12 }, (_, i) => cb(`restart_log_${String(i + 1).padStart(2, '0')}`, `Time I came back ${i + 1}`)).join('')}</div></div>
   <h3>When you’re ready</h3>
-  <p class="lead ls">Open this week’s weekly record (${pg(3, 'page 3')} lists the dates) and carry on. Then check what’s still due on ${pg(7, 'page 7')}.</p>
-  <div class="yb big">${SEASONS.map(n => `<a href="#p${PG.rec[n - 1]}">S${n}${F ? '' : ' · p' + PG.rec[n - 1]}</a>`).join('')}<a href="#p20">Year${F ? '' : ' · p20'}</a></div>
-  <h3>What would help now?</h3>
-  <div class="dec"><div><b>It works.</b> Keep going.</div><div><b>It’s too much.</b> Make it smaller.</div><div><b>It isn’t working.</b> Try another way.</div><div><b>It no longer matters.</b> Let it go.</div></div>
-  <div class="grid g2">${area('A kind thing I’ll say to myself', '', 2, '', 'kind_words')}${area('Someone I can tell when I restart', 'optional', 2, '', 'tell_someone')}</div>
-  <p class="small">${F ? 'Next time, just type over these answers.' : 'Write in pencil: you’ll use this page again.'}</p>`, '', '', 'restartpage'));
+  <p class="lead ls">${F ? 'Open this week’s record:' : 'Find your dates on page 3, then turn to the weekly record. Start with this week.'}</p>
+  ${F ? `<div class="yb big">${SM().map((l, i) => pg(PG.rec[i], `${l} p. ${PG.rec[i]}`)).join('')}</div>` : ''}
+  <p class="lead ls">If something was due while you were away, check what still needs to be done.</p>
+  <p class="lead ls">If your goal feels too big, make it smaller. If it no longer matters, choose something else.</p>
+  <div class="grid g2">${area('Something that helps me get started again', 'optional', 2, '', 'kind_words')}${area('Someone I can ask for support', 'optional', 2, '', 'tell_someone')}</div>`, '', '', 'restartpage'));
 
-  // 22 Phone (bonus)
-  P.push(page(22, 'BONUS · YOUR PHONE · OPTIONAL', 'Your goal, where you actually look.', `
-  <div class="box"><h2 class="lbl">Weekly check</h2>${F ? `<div class="btns"><a class="btn" href="${GCAL}">Add to Google Calendar</a>${appleBtn()}</div>` : '<p class="note">Use your calendar’s repeat option: every week, titled “Weekly check: open the planner”.</p>'}</div>
-  <div class="two"><div>
-  <ol class="steps tight"><li>Open <b>Lockscreen-Wallpaper-Editor.html</b> (folder: ${MORE} › Extras) in a computer browser. Tested in Chrome. Then send the image to your phone.</li><li>Type your current focus and one cue. Tick <b>Discreet</b> if you’d rather show only one word.</li><li>Tap Download. Then set the image as your lock screen in your phone’s settings.</li><li><b>Update it when your goal or reminder changes.</b></li></ol>
-  <p class="note"><b>Season alerts:</b> ${Y.icsLong} When one appears, open page 3.</p>
-  <p class="note"><b>Word ideas:</b> steady · enough · finish · gentle · show up · simple · brave</p>
-  <p class="done">Optional. Skip this page and the planner still works.</p></div>
-  <div class="phone"><div class="word">STEADY</div><div class="o"><i>Current focus</i><span>Finish the first draft.</span></div><div class="o"><i>When I sit at my desk</i><span>Write one paragraph before opening social media.</span></div></div></div>`));
+  // 22 digital: reminders / print: physical cue
+  if (F) {
+    P.push(page(22, 'REMINDERS', 'A reminder for next week', `
+    <p class="lead">A weekly reminder can help you remember to open the planner. You only need one to begin.</p>
+    <h3>Weekly reminder</h3>
+    ${gbtn()}
+    <p>Choose the day and time that suits you, and check that the event repeats weekly before saving.</p>
+    <p>${DATED ? 'If you use Apple Calendar or Outlook, open <b>Weekly-Check-2027.ics</b> from your downloaded files. Check the time and repeat settings before saving it.' : 'If you use Apple Calendar or Outlook, add a weekly repeating event. Check the time and repeat settings before saving it.'}</p>
+    <p>When the reminder appears, open your saved planner. Find this week’s record and write a few words about what happened.</p>
+    <p>Missed a reminder? Use the next one. No extra work is required.</p>
+    <h3>Season reminders</h3>
+    <p>${DATED ? 'If you’d like a prompt at the beginning of each season, import <b>Season-Reminders-2027.ics</b>. Open the year map when an alert appears.' : 'If you’d like a prompt at the beginning of each season, add an alert on each season’s start date. Open the year map when an alert appears.'}</p>
+    <p>Keep one saved copy of your planner somewhere easy to find.</p>`));
+    P.push(page(23, 'PHONE · OPTIONAL', 'Keep your goal in sight', `
+    <p class="lead ls">If you would like a reminder on your phone, make a lock-screen image with your goal and one cue. You can skip this and use the planner on its own.</p>
+    <div class="two"><div>
+     <ol class="steps"><li>On a computer, open <b>Lockscreen-Wallpaper-Editor.html</b> in Chrome.</li><li>Enter your current focus and one reminder. Choose Discreet if you prefer a single word on your lock screen.</li><li>Download the image and send it to your phone. Set it as your lock screen in your phone’s settings.</li></ol>
+     <p class="note">Update the image if your goal or reminder changes.</p></div>
+     <div class="phone"><div class="o"><i>Current focus</i><span>Finish the first draft.</span></div><div class="o"><i>When I sit at my desk</i><span>Write one paragraph before opening social media.</span></div></div></div>`));
+  } else {
+    P.push(page(22, 'RETURN CUE', 'Keep your planner where you’ll see it', `
+    <p class="lead">If you keep forgetting the planner, try moving it somewhere you already look, such as your desk or the table where you have breakfast.</p>
+    <p class="lead">Use the place and weekly moment you chose on page 2. Change them there if they stop working.</p>
+    <p class="lead">Mark your current week with a bookmark or sticky tab. Move it forward as the weeks pass.</p>
+    <p class="lead">If a visible note helps, use one reminder card from page 24. You can also write the reminder on an ordinary sticky note.</p>`));
+  }
 
-  // 23 Sources
-  const ref = (a, t, j, doi) => `<li>${a} ${t} <i>${j}</i>${doi ? ` <a class="doi" href="https://doi.org/${doi}">doi.org/${doi}</a>` : ''}</li>`;
-  P.push(page(23, 'SOURCES · OPTIONAL READING', 'What the research says, and what it doesn’t.', `
-  <table class="ct"><tr><th>Basis</th><th>Design choice</th><th>What research supports</th><th>Limits</th></tr>
-  <tr><td><b>Research-informed</b></td><td>Shorter horizons, visible time</td><td>Time-perception differences in ADHD are reported across studies [1].</td><td>No study tests a 13-week season.</td></tr>
-  <tr><td><b>Research-informed</b></td><td>An immediate reward (optional)</td><td>Stronger preference for small, immediate rewards in ADHD [2].</td><td>Lab choice tasks, not planners.</td></tr>
-  <tr><td><b>Research-informed</b></td><td>If-then plans, cues where the action happens</td><td>Helped self-control in children with ADHD [4, 5, 6]. Barkley’s framework stresses supports where the action happens [9].</td><td>Mostly children, small samples.</td></tr>
-  <tr><td><b>Research-informed</b></td><td>Goals that feel doable</td><td>Lower expectation of success is linked to procrastination in ADHD [3].</td><td>Correlational.</td></tr>
-  <tr><td><b>Research-informed</b></td><td>Adjust, don’t catch up</td><td>Low self-compassion contributes to worse mental health in adults with ADHD [7].</td><td>Survey study; no test of this workbook.</td></tr>
-  <tr><td><b>Research-informed</b></td><td>A fresh goal each season</td><td>Novelty processing differs in adult ADHD [8].</td><td>Brain-imaging study. Doesn’t test this planner.</td></tr>
-  <tr><td><b>Our design choice</b></td><td>13-week seasons, one main goal, a week to rest/review/adjust, five review options, 2-minute weekly record</td><td>No research test of these specifics.</td><td>Sensible defaults, not research findings. Skip or adapt any of them.</td></tr></table>
+  // research (digital 24 / print 23)
+  const ref = (a, t, j, doi) => `<li>${a} ${t} <i>${j}</i>${doi ? ` ${F ? `<a class="doi" href="https://doi.org/${doi}">doi.org/${doi}</a>` : `<span class="doi">doi.org/${doi}</span>`}` : ''}</li>`;
+  P.push(page(PG.src, 'RESEARCH AND SOURCES', 'What the research says', `
+  <p class="lead ls">The ideas below are informed by published research. The planner itself has not been clinically tested.</p>
+  <table class="ct"><tr><th>Idea</th><th>What the research suggests</th><th>What it does not establish</th></tr>
+  <tr><td>Shorter planning periods [1]</td><td>People with ADHD may experience time differently.</td><td>That 13 weeks is the best planning period.</td></tr>
+  <tr><td>A small reward soon after an action [2]</td><td>Some studies find a stronger preference for immediate rewards among people with ADHD.</td><td>That rewards make this planner more effective.</td></tr>
+  <tr><td>A reminder where you need it [4–6, 9]</td><td>If-then plans helped self-control in studies of children with ADHD. Barkley’s framework also recommends support at the point of action.</td><td>That this particular approach works for all adults.</td></tr>
+  <tr><td>A goal that feels doable [3]</td><td>Lower expectations of success are associated with procrastination.</td><td>That increasing confidence alone will reduce procrastination.</td></tr>
+  <tr><td>Starting again without self-criticism [7]</td><td>Lower self-compassion was associated with poorer mental health in adults with ADHD.</td><td>That this workbook improves mental health.</td></tr>
+  <tr><td>Revisiting goals [8]</td><td>A brain-imaging study reported differences in novelty processing in adults with ADHD.</td><td>That seasonal planning or changes in layout improve motivation.</td></tr></table>
+  <div class="box"><h2 class="lbl">Our design choices</h2><p class="small">One main goal, four 13-week seasons, a week for review or rest and a short weekly record are flexible ways to organise this workbook. Research has not established these as optimal for ADHD.</p></div>
+  <h3>References</h3>
   <ol class="refs">
   ${ref('Metcalfe, K. B., McFeaters, C. D., &amp; Voyer, D. (2024).', 'Time-perception deficits in attention-deficit/hyperactivity disorder: A systematic review and meta-analysis.', 'Developmental Neuropsychology, 49(1), 1–24.', '10.1080/87565641.2023.2293712')}
   ${ref('Marx, I., Hacker, T., Yu, X., Cortese, S., &amp; Sonuga-Barke, E. (2021).', 'ADHD and the choice of small immediate over larger delayed rewards: A comparative meta-analysis.', 'Journal of Attention Disorders, 25(2), 171–187.', '10.1177/1087054718772138')}
@@ -233,15 +257,15 @@ function makePages(Y) {
   ${ref('Beaton, D. M., Sirois, F., &amp; Milne, E. (2022).', 'The role of self-compassion in the mental health of adults with ADHD.', 'Journal of Clinical Psychology, 78(12), 2497–2512.', '10.1002/jclp.23354')}
   ${ref('Sethi, A., et al. (2018).', 'A neurocomputational account of reward and novelty processing and effects of psychostimulants in attention deficit hyperactivity disorder.', 'Brain, 141, 1545–1557.', '10.1093/brain/awy048')}
   <li>Barkley, R. A., with Benton, C. M. (2022). <i>Taking Charge of Adult ADHD</i> (2nd ed.). Guilford Press.</li></ol>`,
-  `<div class="small"><b>Informed by published research. Not medical advice, diagnosis or treatment.</b> Many findings come from small studies, some with children. This workbook has not been clinically tested. Talk to a professional for ADHD care. © 2026 · For personal use only.</div>`));
+  `<div class="small">This workbook is for personal planning. It is not medical advice, diagnosis or treatment. Several studies involved small samples or children. For ADHD care, speak with a qualified healthcare professional.<br>© 2026. For personal use only.</div>`));
 
-  // 24 Cards (back of this page is page 23: sources)
-  P.push(page(24, 'CUT OUT · REMINDER CARDS · OPTIONAL', 'Put the plan where it happens.', `
-  <p class="lead ls"><b>Start with one card.</b> Copy the “What will help me remember?” line from your goal page. Cut the card out and put it where the “if” happens: the mirror, the laptop, the fridge, the front door.${F ? '' : ' <b>Print this page on its own before cutting.</b>'}</p>
+  // print 24: cut-out cards
+  if (!F) P.push(page(24, 'CUT-OUT REMINDER CARDS', 'A reminder where you need it', `
+  <p class="lead ls">Write one reminder and put it where the action happens. You can use a sticky note instead.</p>
+  <p class="small">Print this page on one side only if you want to cut the cards out.</p>
   <div class="cards">${Array.from({ length: 6 }, (_, i) => i === 0
-    ? `<div class="card"><div><b>IF</b><span class="def2">I open my laptop</span></div><div><b>THEN I</b><span class="def2">open the project file first</span></div><div><em>Put me:</em><span class="def2">on the laptop lid</span></div><span class="exl">Example</span></div>`
-    : `<div class="card"><div><b>IF</b>${fl({ n: `card${i + 1}_if`, tu: `Card ${i + 1}: if` })}</div><div><b>THEN I</b>${fl({ n: `card${i + 1}_then`, tu: `Card ${i + 1}: then I` })}</div><div><em>Put me:</em>${fl({ n: `card${i + 1}_where`, tu: `Card ${i + 1}: put me` })}</div></div>`).join('')}</div>
-  <div class="note">No printer or scissors? A sticky note works too. On a tablet or phone: screenshot a card and set it as your lock screen, or type the same words into a phone reminder.</div>`));
+    ? `<div class="card"><div><b>When I…</b><span class="def2">open my laptop</span></div><div><b>I’ll…</b><span class="def2">open the project folder first</span></div><div><em>Put it…</em><span class="def2">beside my laptop</span></div><span class="exl">Example</span></div>`
+    : `<div class="card"><div><b>When I…</b>${fl({ n: `card${i + 1}_if`, tu: `Card ${i + 1}: when I` })}</div><div><b>I’ll…</b>${fl({ n: `card${i + 1}_then`, tu: `Card ${i + 1}: I will` })}</div><div><em>Put it…</em>${fl({ n: `card${i + 1}_where`, tu: `Card ${i + 1}: put it` })}</div></div>`).join('')}</div>`));
   return P;
 }
 
@@ -301,7 +325,7 @@ h3{font:600 9pt InT;text-transform:uppercase;letter-spacing:.08em;color:var(--mu
 .log .lg{display:grid;grid-template-columns:2fr .7fr 2fr;gap:10px;align-items:end;margin-top:2px}.log .lh{font:600 8.5pt InT;color:var(--muted);margin-top:4px}
 .drow{display:flex;gap:12px;align-items:center;padding:3px 0}.drow .lbl{width:92px;margin:0;flex:none}
 .trk{flex:none;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--card)}
-.tr{display:grid;grid-template-columns:30px 76px 54px 54px 1.6fr 1.6fr;border-top:1px solid var(--border);font:600 8.5pt InT;min-height:48px}.tr.th{border-top:none;background:var(--tint);padding:5px 0;min-height:0}.tr>span{display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.tr{display:grid;grid-template-columns:30px 76px 54px 54px 1.6fr 1.6fr;border-top:1px solid var(--border);font:600 8.5pt InT;min-height:46px}.tr.th{border-top:none;background:var(--tint);padding:5px 0;min-height:0}.tr>span{display:flex;align-items:center;justify-content:center;color:var(--muted)}
 .tc{display:flex;flex-direction:column;justify-content:center;gap:1px;padding:4px 6px;border-left:1px solid var(--border)}.tc .fl{width:100%}
 .tr .cb{margin:0;width:20px;height:20px}.tr .dt{font:500 8.5pt InT;color:var(--muted)}.tr .dt .fl{width:100%;height:24px}.tr.th .l{justify-content:flex-start;padding-left:6px}.tr.th em{font:400 8pt InT;margin-left:3px}
 .hintrow{font:400 8.5pt InT;color:var(--muted);padding:3px 10px;border-top:1px solid var(--border)}
@@ -327,6 +351,11 @@ h3{font:600 9pt InT;text-transform:uppercase;letter-spacing:.08em;color:var(--mu
 .startbtn{display:inline-block;background:var(--acc);color:#fff;font:600 14pt FrT;padding:12px 24px;border-radius:26px;text-decoration:none}
 .cover .foot{display:flex;gap:20px;flex-wrap:wrap;font:500 8.5pt InT;letter-spacing:.06em;text-transform:uppercase;color:#bdb7ab;border-top:1px solid #4a4742;padding-top:14px}
 /* fillable edition: fields are boxes and underlines in field-line colour; no printed rules inside multi-line fields */
+.dest{display:flex;flex-direction:column;gap:8px}.dest>div{display:flex;gap:14px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:8px 14px;background:var(--card);min-height:46px}.dest b{width:150px;flex:none;font:600 10.5pt InT}.dest .mp{font-size:10pt}
+.kv{display:grid;grid-template-columns:170px 1fr;gap:3px 12px;font-size:10pt}.kv b{font:500 8.5pt InT;color:var(--muted);padding-top:3px}.kv span{font:italic 400 10.5pt FrT;color:#3b3935}
+.ts{font-size:10pt;max-width:78ch}.quiet .lbl,.quiet.lbl{color:var(--muted);font-weight:500}.box.quiet{background:transparent}
+.yb.plain{font:600 9pt InT;color:var(--muted);letter-spacing:.04em}.pf.plain{justify-content:flex-start;font:400 9pt InT;color:var(--muted);padding-top:6px;border-top:1px solid var(--rule)}.startp{font:600 18pt FrT;color:#F3C9A8}
+.smgo>span{color:var(--muted)}.print .smgo{font:500 9.5pt InT}
 .fillable{--rule:#8F877B}
 .fillable .lines,.fillable .fl.ml{border:1px solid var(--fieldline);border-radius:6px;background:#fff}
 .fillable .fl.m{border:1px solid var(--fieldline);border-radius:5px;background:#fff}
@@ -346,7 +375,7 @@ const EDITIONS = {
   '2027': { yr: ' · 2027', dated: true, past: '2026', icsLong: 'Open <b>Season-Reminders-2027.ics</b> (folder: ' + MORE + ' › Extras) for 4 alerts, one at the start of each season.' },
   'Undated': { yr: '', dated: false, past: 'last year', icsLong: 'Follow <b>Reminder-Setup-Guide.pdf</b> (' + MORE + ' › Extras) to add 4 alerts, one at the start of each season.' },
 };
-const doc = (Y, h, ink, fillable) => { F = fillable; DATED = Y.dated; return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The ADHD Year Method</title><style>${css.replace(':root{', `:root{--h:${h};`)}${ink ? INK : ''}</style></head><body class="${fillable ? 'fillable' : 'print'}">${makePages(Y).join('')}</body></html>`; };
+const doc = (Y, h, ink, fillable) => { F = fillable; DATED = Y.dated; PG = fillable ? PGD : PGP; return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The ADHD Year Method</title><style>${css.replace(':root{', `:root{--h:${h};`)}${ink ? INK : ''}</style></head><body class="${fillable ? 'fillable' : 'print'}">${makePages(Y).join('')}</body></html>`; };
 
 // Turns the measured rectangles into AcroForm fields: text (single/multi-line), checkboxes, radio groups (clearable), mirrored fields.
 async function addFields(pdfPath, rects) {
@@ -417,16 +446,18 @@ const FILL_LINES = () => { const els = [...document.querySelectorAll('.lines,.fl
   };
   for (const [ed, Y] of Object.entries(EDITIONS)) for (const [size, h, vw, vh] of [['Letter', '11in', 816, 1056], ['A4', '297mm', 794, 1123]]) {
     const base = `ADHD-Year-Method-${ed}-${size}`;
-    await render(Y, size, h, vw, vh, false, false, base, dir(MORE, 'Print-and-Annotate', ed));
-    await render(Y, size, h, vw, vh, true, false, base + '-InkSaver', dir(MORE, 'Print-and-Annotate', ed));
-    await render(Y, size, h, vw, vh, false, true, base + '-Fillable', dir(MORE, 'Fillable', ed));
+    await render(Y, size, h, vw, vh, false, false, base + '-Print', dir('Print edition', MORE, ed));
+    await render(Y, size, h, vw, vh, true, false, base + '-Print-InkSaver', dir('Print edition', MORE, ed));
+    await render(Y, size, h, vw, vh, false, true, base + '-Digital', dir('Digital edition', MORE, ed));
   }
   await b.close();
   // the ONE default file at the package root
-  fs.copyFileSync(path.join(PKG, MORE, 'Fillable', '2027', 'ADHD-Year-Method-2027-Letter-Fillable.pdf'), path.join(PKG, 'START WITH THIS ONE - ADHD Year Method 2027 (fillable, Letter).pdf'));
+  const DIG = dir('Digital edition'), PRT = dir('Print edition');
+  fs.copyFileSync(path.join(DIG, MORE, '2027', 'ADHD-Year-Method-2027-Letter-Digital.pdf'), path.join(DIG, 'START WITH THIS ONE - ADHD Year Method 2027 (digital, Letter).pdf'));
+  fs.copyFileSync(path.join(PRT, MORE, '2027', 'ADHD-Year-Method-2027-Letter-Print.pdf'), path.join(PRT, 'START WITH THIS ONE - ADHD Year Method 2027 (print, Letter).pdf'));
 
   // Wallpaper editor (standalone HTML, exports 1170x2532 PNG)
-  fs.writeFileSync(path.join(dir(MORE, 'Extras'), 'Lockscreen-Wallpaper-Editor.html'), `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lock-screen wallpaper editor</title>
+  fs.writeFileSync(path.join(dir('Digital edition', MORE, 'Extras'), 'Lockscreen-Wallpaper-Editor.html'), `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lock-screen wallpaper editor</title>
 <style>@font-face{font-family:Fraunces;src:url(data:font/woff2;base64,${font}) format('woff2');font-weight:300 900}
 body{margin:0;font:15px Inter,system-ui,sans-serif;background:#FBF8F3;color:#2B2A28;display:flex;flex-wrap:wrap;gap:28px;padding:24px;justify-content:center}
 form{display:flex;flex-direction:column;gap:12px;width:320px}label{font-weight:600;font-size:13px;display:flex;flex-direction:column;gap:4px}
@@ -469,13 +500,13 @@ document.getElementById('dl').onclick=()=>{const a=document.createElement('a');a
   // Calendar files. Weekly check (top level): one recurring event; season starts (Extras): 4 all-day events.
   const ev = (uid, d, sum, rrule, desc, timed) => `BEGIN:VEVENT\nUID:${uid}@adhd-year-method\nDTSTAMP:20261205T000000Z\n${timed ? `DTSTART:${d}T180000\nDTEND:${d}T181000` : `DTSTART;VALUE=DATE:${d}`}\n${rrule ? rrule + '\n' : ''}SUMMARY:${sum}\nDESCRIPTION:${desc}\nBEGIN:VALARM\nTRIGGER:${timed ? 'PT0S' : 'PT9H'}\nACTION:DISPLAY\nDESCRIPTION:${desc}\nEND:VALARM\nEND:VEVENT`;
   const cal = (...e) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ADHD Year Method//EN', ...e, 'END:VCALENDAR'].join('\r\n') + '\r\n';
-  fs.writeFileSync(path.join(dir(MORE, 'Extras'), 'Season-Reminders-2027.ics'), cal(
+  fs.writeFileSync(path.join(dir('Digital edition', MORE, 'Extras'), 'Season-Reminders-2027.ics'), cal(
     ev('s1', '20270104', 'Season 1 starts: open the Year Method (page 9)', '', 'Season 1 starts. Open your planner to page 9 and write one main goal. Nothing else is required.'),
     ev('s2', '20270405', 'Season 2 starts: review first (page 11), then page 12', '', 'Season 2 starts. Open your planner to page 11 for the 2-minute review, then page 12 to choose this season’s goal.'),
     ev('s3', '20270705', 'Season 3 starts: half-year check (page 14), then page 15', '', 'Season 3 starts. Open your planner to page 14 for the review, then page 15 to choose this season’s goal.'),
     ev('s4', '20271004', 'Season 4 starts: review (page 17), then page 18', '', 'Season 4 starts. Open your planner to page 17 for the review, then page 18. Is there something worth finishing?')));
-  fs.writeFileSync(path.join(PKG, 'Weekly-Check-2027.ics'), cal(
-    ev('wk', '20270110', 'Weekly check — ADHD Year Method', 'RRULE:FREQ=WEEKLY;UNTIL=20280102T235959', 'Open your planner. Tick Moved or Paused. Write one line.', true)));
+  fs.writeFileSync(path.join(DIG, 'Weekly-Check-2027.ics'), cal(
+    ev('wk', '20270110', 'Weekly check — ADHD Year Method', 'RRULE:FREQ=WEEKLY;UNTIL=20280102T235959', 'Open your planner. Tick Tried or Paused. Write one line.', true)));
 
   // Standalone guides (Letter): START HERE and Reminder-Setup-Guide
   const guide = async (file, body) => {
@@ -485,31 +516,39 @@ document.getElementById('dl').onclick=()=>{const a=document.createElement('a');a
     await gp.pdf({ path: file, format: 'Letter', printBackground: true, tagged: true, outline: true, margin: { top: 0, bottom: 0, left: 0, right: 0 } });
     await gb.close();
   };
-  await guide(path.join(PKG, 'START HERE.pdf'), `<section class="page"><header><span class="kicker">START HERE</span></header>
-   <ol class="big3"><li>Open <b>START WITH THIS ONE.pdf</b> in Adobe Acrobat Reader (free on computer, iPad and phone).</li><li>Go to page 2.</li><li>Write one small thing you can do today.</li></ol>
+  await guide(path.join(DIG, 'START HERE - Digital.pdf'), `<section class="page"><header><span class="kicker">START HERE · DIGITAL EDITION</span></header>
+   <ol class="big3"><li>Open <b>START WITH THIS ONE</b> in Adobe Acrobat Reader (free on computer, iPad and phone).</li><li>Go to page 2.</li><li>Write one small thing you could do today.</li></ol>
    <p class="lead" style="font:600 18pt FrT">That’s it. You’ve started.</p>
    <p class="lead"><b>Come back next week:</b> open <b>Weekly-Check-2027.ics</b> to add a weekly reminder, or use the calendar button on page 2.</p>
    <h3>Keep your plan saved</h3>
-   <ul><li>Type, then save (Ctrl+S or Cmd+S, or Save in the app).</li>
-   <li>Keep one working copy where you’ll see it: pin it, or put it on your desktop or home screen.</li></ul>
+   <ul><li>Type, then save (Ctrl+S or Cmd+S, or Save in the app).</li><li>Keep one working copy where you’ll see it: pin it, or put it on your desktop or home screen.</li></ul>
    <hr><h3>Only if you need it</h3>
    <table><tr><th>I want to…</th><th>Open (inside “${MORE}”)</th></tr>
-   <tr><td>Use A4 paper</td><td>Fillable or Print-and-Annotate, file name says <b>A4</b></td></tr>
-   <tr><td>Start in any month, or reuse next year</td><td>The <b>Undated</b> folder. Season 1 starts the day you begin.</td></tr>
-   <tr><td>Print it at home</td><td><b>Print-and-Annotate, InkSaver</b> (recommended: saves ink)</td></tr>
-   <tr><td>Print only some pages</td><td>Pages 2, 3 and the 3 pages for your current season are enough to start.</td></tr>
-   <tr><td>Write with a stylus (GoodNotes, Notability…)</td><td><b>Print-and-Annotate</b></td></tr></table>
-   <h3>Optional extras (${MORE} › Extras)</h3>
-   <ul><li><b>Lockscreen-Wallpaper-Editor.html</b>: type your focus, download a lock-screen image.</li>
-   <li><b>Season-Reminders-2027.ics</b>: four calendar alerts, one at the start of each season.</li>
-   <li><b>Reminder-Setup-Guide.pdf</b>: set your own alerts.</li></ul>
+   <tr><td>Use A4 paper size</td><td>The file with <b>A4</b> in its name</td></tr>
+   <tr><td>Start in any month, or reuse next year</td><td>The <b>Undated</b> folder</td></tr>
+   <tr><td>Set up a phone lock-screen image</td><td><b>Extras › Lockscreen-Wallpaper-Editor.html</b></td></tr>
+   <tr><td>Get a reminder at the start of each season</td><td><b>Extras › Season-Reminders-2027.ics</b></td></tr>
+   <tr><td>Set reminders by hand</td><td><b>Extras › Reminder-Setup-Guide.pdf</b></td></tr></table>
    <h3>Honest notes</h3>
    <p class="note">Informed by published research, not clinically tested. Not medical advice, diagnosis or treatment. Keep what helps and skip what doesn’t. © 2026 · For personal use only.</p></section>`);
-  await guide(path.join(dir(MORE, 'Extras'), 'Reminder-Setup-Guide.pdf'), `<section class="page"><header><span class="kicker">EXTRAS</span></header><h1>Set your own reminders</h1>
+  await guide(path.join(dir('Print edition'), 'START HERE - Print.pdf'), `<section class="page"><header><span class="kicker">START HERE · PRINT EDITION</span></header>
+   <ol class="big3"><li>Print <b>START WITH THIS ONE</b> (24 pages). Pencil is best.</li><li>Turn to page 2.</li><li>Write one small thing you could do today.</li></ol>
+   <p class="lead" style="font:600 18pt FrT">That’s it. You’ve started.</p>
+   <p class="lead"><b>Come back next week:</b> keep the planner somewhere you already look, and mark your current week with a bookmark or sticky tab.</p>
+   <h3>Printing</h3>
+   <ul><li>Letter or A4: use the file that matches your paper.</li><li>Low on ink? Use the <b>InkSaver</b> files.</li><li>Pages 2, 3 and the three pages for your current season are enough to start.</li><li>Page 24 (reminder cards): print it on one side only if you want to cut the cards out.</li></ul>
+   <hr><h3>Only if you need it</h3>
+   <table><tr><th>I want to…</th><th>Open (inside “${MORE}”)</th></tr>
+   <tr><td>Use A4 paper size</td><td>The file with <b>A4</b> in its name</td></tr>
+   <tr><td>Start in any month, or reuse next year</td><td>The <b>Undated</b> folder</td></tr>
+   <tr><td>Save ink</td><td>The files with <b>InkSaver</b> in their name</td></tr></table>
+   <h3>Honest notes</h3>
+   <p class="note">Informed by published research, not clinically tested. Not medical advice, diagnosis or treatment. Keep what helps and skip what doesn’t. © 2026 · For personal use only.</p></section>`);
+  await guide(path.join(dir('Digital edition', MORE, 'Extras'), 'Reminder-Setup-Guide.pdf'), `<section class="page"><header><span class="kicker">EXTRAS</span></header><h1>Set your own reminders</h1>
    <p class="lead">The plan only works if you come back to it. A weekly alert is the one that matters most. The four season alerts are a bonus.</p>
    <h3>1. Weekly check (recommended)</h3>
    <pre>Title:  Weekly check: open the planner
-Note:   Tick Moved or Paused. Write one line.
+Note:   Tick Tried or Paused. Write one line.
 Repeat: weekly, on a day and time that already has a routine</pre>
    <h3>2. Four season alerts (optional)</h3>
    <p class="note">Write each season’s start date on its goal page (pages 9, 12, 15, 18). Seasons are 13 weeks (91 days) apart. Example: if Season 1 starts on 6 Sept, the next ones start on 6 Dec, 7 Mar and 6 Jun.</p>
@@ -521,7 +560,7 @@ Alert:  morning of the day</pre>
    <tr><td>Google Calendar</td><td>Create event → set the date → “Does not repeat” menu → <b>Custom…</b> → repeat every <b>1 week</b> (or every <b>13 weeks</b>) → add a notification.</td></tr>
    <tr><td>Apple Calendar / Reminders</td><td>New event or reminder → Repeat → <b>Custom</b> → Frequency <b>Weekly</b>, every <b>1</b> (or <b>13</b>) weeks → set an alert.</td></tr>
    <tr><td>Android clock or reminders</td><td>New reminder → set the date and time → Repeat → <b>Custom</b> → every week (or every 13 weeks).</td></tr>
-   <tr><td>The 2027 edition</td><td>Open <b>Weekly-Check-2027.ics</b> (top folder) and <b>Season-Reminders-2027.ics</b> (Extras), or use “Import” in your calendar.</td></tr></table>
+   <tr><td>The 2027 edition</td><td>Open <b>Weekly-Check-2027.ics</b> (Digital edition folder) and <b>Season-Reminders-2027.ics</b> (Extras), or use “Import” in your calendar.</td></tr></table>
    <h3>If you miss an alert</h3>
    <p class="note">Nothing breaks. Open page 21, do the smallest useful thing, and carry on from this week.</p></section>`);
   console.log('done');
