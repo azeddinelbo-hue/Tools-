@@ -1,0 +1,1 @@
+{ "name": "adhd-year-method-build", "private": true, "description": "Build script deps. Playwright is expected to be installed globally.", "dependencies": { "pdf-lib": "^1.17.1" } }

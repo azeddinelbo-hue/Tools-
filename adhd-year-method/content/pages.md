@@ -1,4 +1,4 @@
-# The ADHD Year Method: page text (v1)
+> **Superseded (5 Dec 2026):** this is the V1 12-page text. The current product text lives in `build/year-method-build.js`.\n\n# The ADHD Year Method: page text (v1)
 
 *12 pages. About 45 minutes. Voice rules from `../design/design-system.md`: calm, direct, kind. Banned words: crush, hustle, discipline, failed, missed, streak, perfect, reset, journey.*
 *Format per page: **Kicker** · **Title** · instruction · writing prompts · **Why this works** note + citation tag.*

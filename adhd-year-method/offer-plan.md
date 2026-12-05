@@ -1,4 +1,4 @@
-# Offer plan: The ADHD Year Method
+> **Superseded in part (5 Dec 2026):** the product is now the 24-page V3 system (see `README.md`). The headline is "One direction. Four seasons. One week at a time." Treat "12 pages. On purpose." and the 12-page product description below as outdated; market research and pricing sections still apply.\n\n# Offer plan: The ADHD Year Method
 
 **One line:** Planners never worked for your brain. This isn't a planner.
 

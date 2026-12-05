@@ -1,38 +1,48 @@
 # The ADHD Year Method
 
-A 12-page digital product that helps adults with ADHD plan the next year. It turns a year goal into cues that work in daily life: if-then plans, a 12-week bar, a lock-screen wallpaper and a restart page. Every part is based on published ADHD research.
+**One direction. Four seasons. One week at a time.** A 24-page yearly planning system for adults with ADHD: direction once a year, up to three goals per 13-week season, a two-minute weekly check, and built-in ways to adjust and restart. Informed by published research (not clinically tested; not medical advice).
 
-**Status (5 Dec 2026):** research, offer, design system and page text are done. Next: approve the text → build the PDF → listing images → publish on Etsy and Gumroad by **15 Dec**.
+**Status (5 Dec 2026): V3 built and checked.** Next: real-user test (3-5 people), listing images and pins, then publish (Etsy listing by 15 Dec).
 
-## Final direction, in brief
-- **Positioning:** *"Planners plan your days. This plans your year, the way ADHD brains actually work."* A year-planning method, not another ADHD planner.
-- **For:** adults with ADHD who buy a planner every January and leave it empty by February.
-- **Product:** one PDF, 12 pages, about 45 minutes: proof page → 1–3 goals (≥70% confidence) → goal pages (obstacle, if-then, 2-minute start, same-day reward) → 12-week bar → restart page → if-then cards + phone wallpaper.
-- **Why it's different:** research cited on every page; the plan works outside the paper; few pages on purpose; no dated pages. The "reset" and "gentle" angles are already crowded on Etsy, so we avoid them.
-- **Offer:** $9 ($5.99 launch until 31 Dec). Free goal lock-screen wallpaper as the Pinterest entry point.
-- **Look:** "the calm field guide": warm paper, ink, one terracotta accent, sage for restart; Fraunces + Inter; a short research note on every page.
-- **Success test:** 10 sales or 3 reviews by 15 Jan 2027. One product only until then.
+## What the customer gets (`out/The ADHD Year Method/`)
+```
+START HERE.pdf                  which file to open
+Print-and-Annotate/{2027,Undated}/   Letter + A4, each with an InkSaver version (8 files)
+Fillable/{2027,Undated}/             Letter + A4, typeable (4 files)
+Extras/  Lockscreen-Wallpaper-Editor.html   type, preview, download a 1170x2532 PNG
+         Season-Reminders-2027.ics          4 season-start alerts
+         Optional-Weekly-Check-2027.ics     optional weekly alert
+         Reminder-Setup-Guide.pdf           how to set repeating reminders (Undated)
+```
 
-## Files
-| File | What it is |
+## Structure of the workbook
+| Pages | Content |
 |---|---|
-| [`offer-plan.md`](offer-plan.md) | **The offer**: product (simple), positioning, buyer, competition, messaging, pricing, channels, risks, metrics, plus the Etsy and Pinterest findings (Part C) |
-| [`research/adhd-research.md`](research/adhd-research.md) | ADHD research: 7 planning struggles → evidence → design decisions, with sources |
-| [`research/visual-research.md`](research/visual-research.md) | Analysis of leading planner brands' visuals, wording and offers |
-| [`design/design-system.md`](design/design-system.md) | Design system: principles, colours, type, layout, components, voice, marketing visuals |
-| [`design/design-system.png`](design/design-system.png) | Visual specimen of the design system |
-| [`content/pages.md`](content/pages.md) | **The final text for all 12 pages**, plus open items before design |
-| `build/specimen.js` | Renders the design-system specimen (Node + Playwright) |
-| `build/shoot.js` | Takes screenshots of competitor sites for the visual research |
-| `build/draft-planner-build.js` | Earlier 30-page draft generator. **Superseded** by the 12-page method; kept for its HTML-to-PDF pipeline |
-| `build/fonts/fraunces.woff2` | Fraunces font (SIL Open Font License) |
+| 1-3 | Cover, quick start (year / season / week, reminders, contents), how it's built |
+| 4-8 | Year: look back, direction, season outcomes, Not Now list + real commitments, a filled-in example |
+| 9-11, 12-14, 15-17 | Season 1-3: goals (outcome, normal action, minimum action, progress measure, recovery action), weekly tracker (13th week = flex), review and transition |
+| 18-19 | Season 4: goals and tracker |
+| 20 | Season 4 review, Year record, annual review |
+| 21 | Restart and recovery protocol |
+| 22-23 | If-then reminder cards, lock-screen wallpaper setup |
+| 24 | Research table (research-informed vs our design choice) and verified references |
 
-## Research trail (how we got here)
-1. Market scan → New Year planning is the seasonal window; generic planners are saturated.
-2. Offer v1 → "ADHD New Year Reset Kit".
-3. ADHD research → the real problem is acting on a plan at the right moment, not knowing what to do → a method, not a planner.
-4. Visual research (brand sites) → calm-premium style; evidence and "actually works" as proof.
-5. Etsy and Pinterest screenshots → "reset", "gentle" and "free planner" are crowded → research + lock screen + "12 pages. On purpose."
-6. Design system → page text.
+## Rebuild
+```bash
+cd adhd-year-method && npm i      # pdf-lib; Playwright must be installed globally
+node build/year-method-build.js   # writes out/The ADHD Year Method/
+```
+`build/year-method-build.js` is the **source of truth for the product text**. It prints `OVERFLOW pages ...` if any page's content is too tall.
 
-*Inspired by published research. Not medical advice or treatment.*
+## Other files
+| File | Status |
+|---|---|
+| `docs/usage-scenarios.md` | Scenario desk-check and the technical checks that were run |
+| `offer-plan.md` | Offer and market research. **Partly superseded**: product is now 24 pages, headline is the V3 line above |
+| `content/pages.md` | V1 12-page text. **Superseded** by the build script |
+| `research/`, `design/` | Research notes and design system (still the basis for the look). Note: `research/adhd-research.md` cites an unverified Barkley title; page 24 of the product uses the verified list |
+| `build/specimen.js`, `build/shoot.js`, `build/draft-planner-build.js` | Older helpers |
+
+## Known limits
+- Real-user testing not done. Fillable PDF not tested in Acrobat/Preview/GoodNotes. Wallpaper not tested on a physical phone.
+- One reference (Gawrilow, Gollwitzer & Oettingen 2011, JSCP 30(6)) has no DOI and no page numbers because sources disagree.
