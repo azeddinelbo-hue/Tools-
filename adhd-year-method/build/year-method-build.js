@@ -86,7 +86,7 @@ pages.push(page(9, 'STEP 4 OF 5 · SEE TIME · 5 MIN', 'Forget the year. See the
   <div class="box"><div class="lbl">Every 3–4 weeks: a one-minute check <em>Is it working?</em></div>
   <p class="eg2"><b>Am I closer to my “done” from page 6–8?</b> &nbsp; <i class="cb"></i>Yes &nbsp; <i class="cb"></i>A bit &nbsp; <i class="cb"></i>No<br>Showing up but not moving? Don’t restart, <b>adjust</b>: make the step bigger, change the if-then, or change the reward.</p></div>
   <div class="box acc"><div class="lbl">Week 12: your next season</div>
-  <p class="eg2">When the boxes are full or the 12 weeks are over, come back to Steps 3 and 4. Keep a goal, shrink it, or swap it. You’ll do this about 4 times in 2027.</p>
+  <p class="eg2">When the boxes are full or the 12 weeks are over, come back to Steps 3 and 4. Keep a goal, shrink it, or swap it. You’ll do this about 4 times a year.</p>
   <div class="checks"><span><i class="cb"></i>Did I reach my “done”?</span><span><i class="cb"></i>Keep, shrink or swap?</span><span><i class="cb"></i>New reward?</span><span><i class="cb"></i>New wallpaper?</span></div></div>`,
   why('ADHD makes time harder to feel. A shorter horizon may make goals feel more immediate, and coloured boxes make effort visible. Changing things each season adds novelty, which many people with ADHD seek. (12 weeks is our design choice, not a tested number.)', '[Time-perception meta-analysis 2023; Brain 2018]')));
 
