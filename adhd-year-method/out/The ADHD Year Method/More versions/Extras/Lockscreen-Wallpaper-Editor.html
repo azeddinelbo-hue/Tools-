@@ -4,10 +4,12 @@ body{margin:0;font:15px Inter,system-ui,sans-serif;background:#FBF8F3;color:#2B2
 form{display:flex;flex-direction:column;gap:12px;width:320px}label{font-weight:600;font-size:13px;display:flex;flex-direction:column;gap:4px}
 input{font:inherit;padding:9px 10px;border:1px solid #D9D3C8;border-radius:8px;background:#fff}button{font:600 15px Inter,system-ui;background:#C8643B;color:#fff;border:0;border-radius:10px;padding:12px;cursor:pointer}
 canvas{width:300px;height:649px;border-radius:26px;box-shadow:0 2px 12px #0003}h1{font:600 24px Fraunces,serif;margin:0}p{margin:0;color:#6F6A61;font-size:13px}</style></head><body>
-<form id="f"><h1>Lock-screen wallpaper</h1><p>Type, check the preview, download. Update it at the start of each season.</p>
-<label>Word for the year<input name="word" value="STEADY" maxlength="14"></label><label>My current season<input name="season" value="Season 1" maxlength="30"></label>
-<label>My main outcome (just one)<input name="outcome" value="Finish the first draft." maxlength="70"></label><label>My next action<input name="action" value="Write one paragraph." maxlength="70"></label>
-<label>If-then<input name="ifthen" value="If I feel overwhelmed, I’ll write one sentence." maxlength="90"></label><label>Closing line<input name="close" value="Progress, not perfection." maxlength="40"></label>
+<form id="f"><h1>Lock-screen wallpaper</h1><p>Type, check the preview, download. Update it only when your goal changes.</p>
+<label>Word (optional)<input name="word" value="STEADY" maxlength="14"></label>
+<label>Current focus<input name="focus" value="Finish the first draft." maxlength="70"></label>
+<label>One cue: when I … I do …<input name="cue" value="When I sit at my desk: write one paragraph before opening social media." maxlength="100"></label>
+<label>Closing line<input name="close" value="Progress, not perfection." maxlength="40"></label>
+<label style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" name="discreet" style="width:18px;height:18px"> Discreet: show only the word and closing line</label>
 <button type="button" id="dl">Download PNG (1170 × 2532)</button></form><canvas id="c" width="1170" height="2532"></canvas>
 <script>
 const c=document.getElementById('c'),x=c.getContext('2d'),f=document.getElementById('f');
@@ -23,16 +25,13 @@ function fit(t,fam,weight,sizes,maxW,maxLines){let L=[],sz=sizes[sizes.length-1]
  return {L,sz};}
 function oneLine(t,fam,weight,max,min,maxW){let sz=max;x.font=weight+' '+sz+'px '+fam;while(sz>min&&x.measureText(t).width>maxW){sz-=4;x.font=weight+' '+sz+'px '+fam;}
  let s=t;while(s.length>1&&x.measureText(s).width>maxW)s=s.slice(0,-1);return {t:s===t?t:s+'…',sz};}
-function draw(){const v=Object.fromEntries(new FormData(f));x.fillStyle='#2B2A28';x.fillRect(0,0,W,2532);x.textAlign='center';x.textBaseline='alphabetic';
- const word=(v.word||'').trim().toUpperCase();if(word){const o=oneLine(word,'Fraunces','400',190,70,980);x.fillStyle='#F3C9A8';x.font='400 '+o.sz+'px Fraunces';x.fillText(o.t,CX,900);}
- const season=(v.season||'').trim();if(season){const o=oneLine(season,'Fraunces','italic 400',44,28,980);x.fillStyle='#cfc8bb';x.font='italic '+o.sz+'px Fraunces';x.fillText(o.t,CX,985);}
- let y=1170;
- [['MY MAIN OUTCOME',v.outcome],['MY NEXT ACTION',v.action]].forEach(([k,t])=>{t=(t||'').trim();if(!t)return;
+function draw(){const v=Object.fromEntries(new FormData(f));const dis=!!v.discreet;x.fillStyle='#2B2A28';x.fillRect(0,0,W,2532);x.textAlign='center';x.textBaseline='alphabetic';
+ const word=(v.word||'').trim().toUpperCase();if(word){const o=oneLine(word,'Fraunces','400',190,70,980);x.fillStyle='#F3C9A8';x.font='400 '+o.sz+'px Fraunces';x.fillText(o.t,CX,dis?1300:900);}
+ let y=1100;
+ if(!dis)[['CURRENT FOCUS',v.focus,'500',[64,56,50,44,40],'#FBF8F3',900,2],['ONE CUE',v.cue,'italic 400',[44,40,36,32,28],'#e9e3d8',880,3]].forEach(([k,t,wt,sizes,col,mw,ml])=>{t=(t||'').trim();if(!t)return;
   x.fillStyle='#F3C9A8';x.font='600 30px Inter, sans-serif';x.fillText(k,CX,y);
-  const r=fit(t,'Fraunces','500',[64,56,50,44,40],900,2);x.fillStyle='#FBF8F3';x.font='500 '+r.sz+'px Fraunces';
-  let yy=y+80;r.L.forEach(l=>{x.fillText(l,CX,yy);yy+=Math.round(r.sz*1.22);});y=yy+50;});
- const it=(v.ifthen||'').trim();if(it){const r=fit(it,'Fraunces','italic 400',[44,40,36,32,28],880,3);x.fillStyle='#e9e3d8';x.font='italic '+r.sz+'px Fraunces';
-  let yy=y+20;r.L.forEach(l=>{x.fillText(l,CX,yy);yy+=Math.round(r.sz*1.3);});}
+  const r=fit(t,'Fraunces',wt,sizes,mw,ml);x.fillStyle=col;x.font=wt+' '+r.sz+'px Fraunces';
+  let yy=y+80;r.L.forEach(l=>{x.fillText(l,CX,yy);yy+=Math.round(r.sz*1.25);});y=yy+60;});
  const cl=(v.close||'').trim().toUpperCase();if(cl){const o=oneLine(cl,'Inter, sans-serif','600',28,18,900);x.fillStyle='#8d867a';x.font='600 '+o.sz+'px Inter, sans-serif';x.fillText(o.t,CX,2120);}}
 document.fonts.load('400 190px Fraunces').then(draw);f.addEventListener('input',draw);
 document.getElementById('dl').onclick=()=>{const a=document.createElement('a');a.download='my-lockscreen.png';a.href=c.toDataURL('image/png');a.click();};

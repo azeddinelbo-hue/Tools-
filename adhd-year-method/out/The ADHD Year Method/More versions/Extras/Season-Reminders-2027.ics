@@ -6,6 +6,7 @@ UID:s1@adhd-year-method
 DTSTAMP:20261205T000000Z
 DTSTART;VALUE=DATE:20270104
 SUMMARY:Season 1 starts: open the Year Method (page 9)
+DESCRIPTION:Write your one main goal on page 9. Nothing else is required.
 BEGIN:VALARM
 TRIGGER:PT9H
 ACTION:DISPLAY
@@ -17,6 +18,7 @@ UID:s2@adhd-year-method
 DTSTAMP:20261205T000000Z
 DTSTART;VALUE=DATE:20270405
 SUMMARY:Season 2 starts: review first (page 11), then page 12
+DESCRIPTION:Do the 2-minute review on page 11, then check the goal on page 12.
 BEGIN:VALARM
 TRIGGER:PT9H
 ACTION:DISPLAY
@@ -28,6 +30,7 @@ UID:s3@adhd-year-method
 DTSTAMP:20261205T000000Z
 DTSTART;VALUE=DATE:20270705
 SUMMARY:Season 3 starts: midyear check (page 14), then page 15
+DESCRIPTION:Do the 2-minute review on page 14, then check the goal on page 15.
 BEGIN:VALARM
 TRIGGER:PT9H
 ACTION:DISPLAY
@@ -39,6 +42,7 @@ UID:s4@adhd-year-method
 DTSTAMP:20261205T000000Z
 DTSTART;VALUE=DATE:20271004
 SUMMARY:Season 4 starts: review (page 17), then page 18
+DESCRIPTION:Do the 2-minute review on page 17, then check the goal on page 18.
 BEGIN:VALARM
 TRIGGER:PT9H
 ACTION:DISPLAY

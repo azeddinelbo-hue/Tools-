@@ -1,185 +1,205 @@
-// The ADHD Year Method V3: 24-page annual system. Builds HTML -> PDFs (Letter/A4, 2027/Undated, ink-saver, fillable),
-// the lock-screen wallpaper editor, and a 2027 season-reminder calendar file.
+// The ADHD Year Method V4: 24-page annual system. Builds HTML -> PDFs (Letter/A4, 2027/Undated, ink-saver, fillable),
+// the lock-screen wallpaper editor, season-reminder calendar files and the START HERE guide.
 // Usage: node build/year-method-build.js   (needs playwright; pdf-lib via npm i)
+// Field model: every typed line / tick in the HTML carries data-n (field name) or data-g+data-v (radio group + value)
+// and data-tu (description). The same data-n on two elements becomes ONE field with two widgets (a "mirror").
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
-const { PDFDocument, PDFName, rgb } = require('pdf-lib');
+const { PDFDocument, PDFName, PDFHexString, rgb } = require('pdf-lib');
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'out');
 const PKG = path.join(OUT, 'The ADHD Year Method');
 const dir = (...a) => { const d = path.join(PKG, ...a); fs.mkdirSync(d, { recursive: true }); return d; };
 const font = fs.readFileSync(path.join(__dirname, 'fonts', 'fraunces.woff2')).toString('base64');
 const N = 24;
+const MORE = 'More versions';
 
 // ---------- helpers ----------
-const cb = (on) => `<i class="cb${on ? ' on' : ''}"></i>`;
-const fl = (cls = '') => `<div class="fl ${cls}"></div>`;
-const fld = (label, hint, cls = '') => `<div class="f"><div class="lbl">${label}${hint ? ` <em>${hint}</em>` : ''}</div>${fl(cls)}</div>`;
-const area = (label, hint, min = 2, cls = '') => `<div class="box ${cls}"><div class="lbl">${label}${hint ? ` <em>${hint}</em>` : ''}</div><div class="lines" style="min-height:${min * 30}px"></div></div>`;
-const opts = (a, on = -1) => `<div class="opts">${a.map((t, i) => `<span>${cb(i === on)}${t}</span>`).join('')}</div>`;
+const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const dn = (n, tu) => `${n ? ` data-n="${n}"` : ''}${tu ? ` data-tu="${esc(tu)}"` : ''}`;
+const cb = (on, n = '', tu = '') => `<i class="cb${on ? ' on' : ''}"${dn(n, tu)}></i>`;
+const rd = (g, v, tu) => `<i class="cb" data-g="${g}" data-v="${v}" data-tu="${esc(tu)}"></i>`;
+const fl = (cls = '', n = '', tu = '') => `<div class="fl ${cls}"${dn(n, tu)}></div>`;
+const fld = (label, hint, cls = '', n = '') => `<div class="f"><div class="lbl">${label}${hint ? ` <em>${hint}</em>` : ''}</div>${fl(cls, n, label)}</div>`;
+const area = (label, hint, min = 2, cls = '', n = '') => `<div class="box ${cls}"><div class="lbl">${label}${hint ? ` <em>${hint}</em>` : ''}</div><div class="lines" style="min-height:${min * 30}px"${dn(n, label)}></div></div>`;
+// radio group (mutually exclusive) and chips (tick any)
+const opts = (a, g, tu) => `<div class="opts">${a.map(t => `<span>${rd(g, slug(t), `${tu}: ${t}`)}${t}</span>`).join('')}</div>`;
+const chips = (a, g, tu) => `<div class="opts chips">${a.map(t => `<span>${cb(0, `${g}_${slug(t)}`, `${tu}: ${t}`)}${t}</span>`).join('')}</div>`;
 const SEASONS = [[1, 'p9'], [2, 'p12'], [3, 'p15'], [4, 'p18']];
 const nav = (active) => `<span class="yb">${SEASONS.map(([n, id]) => `<a href="#${id}" class="${active === n ? 'on' : ''}">S${n}</a>`).join('')}<a href="#p20" class="${active === 'Y' ? 'on' : ''}">Year</a></span>`;
-const page = (n, kicker, title, body, note = '', nv = '') => `<section class="page" id="p${n}"><header><span class="kicker">${kicker}</span>${nv}<span class="pn">${n} / ${N}</span></header>
-<h1>${title}</h1><div class="body">${body}</div>${note}<div class="pf"><a href="#p2">Contents</a> · <a href="#p21">Lost? Restart help</a></div></section>`;
+const page = (n, kicker, title, body, note = '', nv = '', type = '') => `<section class="page ${type}" id="p${n}"><header><span class="kicker">${kicker}</span>${nv}<span class="pn">${n} / ${N}</span></header>
+<h1>${title}</h1><div class="body">${body}</div>${note}<div class="pf"><a href="#p2">Start</a> · <a href="#p3">Right now</a> · <a href="#p21">Returning after a break?</a></div></section>`;
 const why = (t) => `<div class="why"><b>Why we designed it this way</b> ${t}</div>`;
-const ex = (t) => `<span class="eg">${t}</span>`;
+const AREAS = ['Money', 'Health', 'Work', 'Home', 'Relationships', 'Rest', 'Something else'];
+
+// 2027 calendar model: 4 seasons of 13 weeks from Mon 4 Jan 2027 (364 days, ends Sun 2 Jan 2028). 1-3 Jan are setup days.
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const D0 = Date.UTC(2027, 0, 4), DAY = 864e5;
+const dd = (ms) => { const d = new Date(ms); return { m: MON[d.getUTCMonth()], d: d.getUTCDate(), y: d.getUTCFullYear() }; };
+const wk = (n, i) => { const a = dd(D0 + ((n - 1) * 13 + i) * 7 * DAY), b = dd(D0 + ((n - 1) * 13 + i) * 7 * DAY + 6 * DAY); return a.m === b.m ? `${a.m} ${a.d}–${b.d}` : `${a.m} ${a.d}–${b.m} ${b.d}`; };
+const range = (n) => { const a = dd(D0 + (n - 1) * 91 * DAY), b = dd(D0 + (n * 91 - 1) * DAY); return `${a.d} ${a.m} – ${b.d} ${b.m}${b.y !== 2027 ? ' ' + b.y : ''}`; };
 
 function makePages(Y) {
   const P = [];
   // 1 Cover
   P.push(`<section class="page cover" id="p1"><div class="kicker">FOR ADHD BRAINS${Y.yr}</div>
-  <div class="mid"><h1>The ADHD<br>Year Method</h1><p class="tag">One direction.<br>Four seasons.<br>One week at a time.</p>
-  <p class="sub">A flexible, research-informed yearly planning system for adults with ADHD, with space for changing priorities, imperfect weeks and fresh starts.</p></div>
+  <div class="mid"><h1>The ADHD<br>Year Method</h1><p class="tag">Start anywhere.<br>Take one useful action.<br>Return whenever you need to.</p>
+  <p class="sub">A flexible, research-informed yearly planner for adults with ADHD. Start in 30 seconds. Use as much or as little as helps.</p></div>
   <div class="foot"><span>${N} pages</span><span>Fillable PDF</span><span>Informed by published research</span><span>Print or tablet</span></div></section>`);
 
-  // 2 Quick start
-  P.push(page(2, 'START HERE', 'A different kind of yearly planner.', `
-  <p class="lead">Most planners expect a brain that remembers the plan and shows up every day. Not every ADHD brain works the same way, so <b>keep what helps and skip what doesn’t.</b> Set your direction once. Adapt it throughout the year.</p>
-  <div class="hz">
-   <div><span class="hl">YEAR</span><b>Direction</b><p>Once a year, about 30 min.</p><a href="#p4">Pages 4–8</a></div>
-   <div><span class="hl">SEASON</span><b>Focus</b><p>Every 13 weeks, about 20 min. Up to 3 goals.</p><a href="#p9">Pages 9–19</a></div>
-   <div><span class="hl">WEEK</span><b>Action</b><p>2 minutes: show up, note progress, pick the next action.</p><a href="#p10">Trackers</a></div>
-  </div>
-  <div class="box acc"><div class="lbl">Make the plan come back to you <em>${Y.sugg}</em></div>
-   <div class="g4">${[1, 2, 3, 4].map(i => fld(`Season ${i} starts`, '')).join('')}</div>
-   <div class="g2"><div class="f"><div class="lbl">My 2-minute weekly check: day and time <em>(alert optional)</em></div>${fl()}</div><div class="opts one">${cb()} I set my 4 season alerts${Y.ics}</div></div></div>
-  <h3>Where am I?</h3>
-  <div class="where"><a href="#p4"><b>Starting the year</b> pages 4–8</a><a href="#p9"><b>New season</b> pages 9, 12, 15, 18</a><a href="#p10"><b>Every week</b> tracker pages</a><a href="#p11"><b>Season over</b> review pages</a><a href="#p21"><b>Fell off?</b> page 21</a><a href="#p8"><b>Want an example?</b> page 8</a></div>
-  <p class="small">Four seasons of 13 weeks are 364 days. The extra day (two in a leap year) is free: use it for the year-end review, or leave it empty.</p>
-  <div class="tick">${cb()} I started. <em>(Yes, that counts.)</em></div>`));
+  // 2 Start in 30 seconds
+  P.push(page(2, 'START HERE', 'Start in 30 seconds.', `
+  <p class="lead">Write one thing you can do today. Then close this planner and do it.</p>
+  <div class="ask"><div class="lbl">What’s bothering me most right now? <em>optional · tick any</em></div>${chips(AREAS, 'bothering', 'What is bothering me most')}${fl('', 'bothering_note', 'What is bothering me most: a few words')}</div>
+  <div class="ask"><div class="lbl">What would make this week better? <em>optional</em></div>${fl('', 'better_week', 'What would make this week better')}</div>
+  <div class="ask acc"><div class="lbl">One thing I can do today</div>${fl('big acc', 'next_action', 'My next action')}</div>
+  <div class="go">Close this planner. Do it now. The rest can wait.</div>
+  <h3>When you have more energy</h3>
+  <div class="energy"><a href="#p3"><b>3 minutes</b>Open “Right now” (page 3)</a><a href="#p9"><b>10 minutes</b>Plan one goal (page 9)</a><a href="#p4"><b>More time</b>The year’s direction (pages 4–8)</a><a href="#p21"><b>Been away?</b>Start here (page 21)</a></div>`, '', '', 'start'));
 
-  // 3 How it's built
-  P.push(page(3, 'HOW IT’S BUILT', 'Planning can work differently for different brains.', `
-  <p class="lead sm">Six design choices, each informed by research on ADHD. They are design choices, not a clinically tested treatment. Details and sources are on page 24.</p>
-  ${[['Three horizons', 'Year for direction, season for focus, week for action. A shorter horizon may make goals feel more immediate.', 'Research-informed. The 13-week length is our design choice.'],
-     ['At most three active goals', 'Less to hold in mind. Everything else waits on the Not Now list, so waiting isn’t abandoning.', 'Our design choice.'],
-     ['An outcome and a minimum action', 'The outcome says what “done” is. The minimum action is for hard days, not the default.', 'Our design choice.'],
-     ['If-then plans and cues at the point of use', 'In studies with children with ADHD, if-then plans helped self-control. Reminders may work best where the action happens.', 'Research-informed.'],
-     ['A same-day reward', 'An immediate reward may help make a delayed goal more motivating.', 'Research-informed.'],
-     ['Adjust, don’t just restart', 'Review decisions: continue, simplify, change, or release. Self-criticism is linked to worse mental health, so there is no catching up.', 'Research-informed. The four decisions are our design choice.']]
-    .map((r, i) => `<div class="finding"><span class="num">${i + 1}</span><div><b>${r[0]}.</b> ${r[1]} <span class="tg">${r[2]}</span></div></div>`).join('')}`,
-  `<div class="small">Informed by published research. Not medical advice, diagnosis or treatment. Many findings come from small studies, some with children.</div>`));
+  // 3 Right now
+  P.push(page(3, 'RIGHT NOW · YOUR PAGE FOR HARD DAYS', 'Right now', `
+  <p class="lead sm">Only the first box changes often. The goal table copies from your goal pages.</p>
+  <div class="box acc"><div class="lbl">My next action</div>${fl('big acc', 'next_action', 'My next action')}<div class="g2">${fld('When', 'today, after lunch', '', 'when')}${fld('A deadline I can’t miss', '', '', 'deadline')}</div></div>
+  <div class="box"><div class="lbl">My main goal this season <em>copies from the goal page · tick the season you’re in</em></div>
+   <div class="nowt">${SEASONS.map(([n, id]) => `<div class="nr">${rd('now_season', 's' + n, `Current season: Season ${n}`)}<a href="#${id}" class="sn">${n}</a><div class="f grow"><div class="lbl">Goal</div>${fl('', `s${n}_goal1_name`, `Season ${n} main goal`)}</div><div class="f grow"><div class="lbl">Smallest version</div>${fl('', `s${n}_smallest`, `Season ${n} smallest version`)}</div></div>`).join('')}</div></div>
+  <div class="box"><div class="lbl">Things that moved <em>a first step, a result or coming back all count</em></div>${[1, 2, 3].map(i => fl('', `win_${i}`, `Thing that moved ${i}`)).join('')}</div>
+  ${Y.dated ? `<div class="box dts"><div class="lbl">Your 2027 seasons <em>13 weeks each · 1–3 Jan are setup days · the extra day is free</em></div><div class="g4">${[1, 2, 3, 4].map(n => `<div><b>Season ${n}</b><span>${range(n)}</span></div>`).join('')}</div></div>`
+         : `<p class="small">Seasons are 13 weeks (364 days over four seasons). Starting mid-year? Season 1 starts today. Write each start date on its goal page.</p>`}`, '', '', 'now'));
 
   // 4 Reflection
-  P.push(page(4, 'YEAR · STEP 1 OF 5 · LOOK BACK · 10 MIN', 'Proof you can do things.', `
-  <p class="lead sm">Before planning, collect evidence from ${Y.past}: big, small or tiny. Getting through a hard stretch counts.</p>
-  <div class="grid g2">${area('Something I did or finished', '', 3)}${area('Something hard I got through', '', 3)}</div>
-  <div class="grid g2">${area('Something I did more of than I expected', '', 3)}${area('What I want less of this year', '', 3)}</div>
-  ${area('What helped? <em>a person, a time of day, a place, a deadline, music…</em>', 'You’ll use this on your goal pages.', 2, 'acc')}`,
+  P.push(page(4, 'YEAR · STEP 1 OF 4 · LOOK BACK · 10 MIN · OPTIONAL', 'Proof you can do things.', `
+  <p class="lead sm">Collect evidence from ${Y.past}, big or tiny. Getting through a hard stretch counts. <b>Looking back feels heavy? Skip this page.</b> Nothing later depends on it.</p>
+  <div class="grid g2">${area('Something I did or finished', 'work, home, health, people', 3, '', 'back_did')}${area('Something hard I got through', '', 3, '', 'back_hard')}</div>
+  <div class="grid g2">${area('Something I did more of than I expected', '', 3, '', 'back_more')}${area('What I want less of this year', '', 3, '', 'back_less')}</div>
+  ${area('What helped?', 'a person, a time of day, a place, a deadline, music…', 2, 'acc', 'back_helped')}`,
   why('Expecting to succeed is linked to starting more easily, and low expectation is linked to procrastination in ADHD. This page is your evidence.')));
 
-  // 5 Direction
-  P.push(page(5, 'YEAR · STEP 2 OF 5 · DIRECT · 10 MIN', 'Where is this year heading?', `
-  <p class="lead sm">Direction comes before goals. Short answers are fine. You can change them in any review.</p>
-  ${[['What matters most to me this year?', 'health and financial stability'], ['What would make this year meaningful?', 'steady income, more energy'], ['What do I want to change?', 'inconsistent work and sleep'], ['What do I want to keep?', 'friendships, free time'], ['What am I deliberately not pursuing?', 'starting several new projects']]
-    .map(([q, e]) => area(q, `e.g. ${e}`, 2, q.startsWith('What am I') ? 'acc' : '')).join('')}`,
+  // 5 Direction (3 prompts)
+  P.push(page(5, 'YEAR · STEP 2 OF 4 · DIRECTION · 10 MIN', 'Where is this year heading?', `
+  <p class="lead sm">Stuck? Tick a word and write one line. Short is fine. You can change it in any review.</p>
+  <div class="box"><div class="lbl">What matters most to me this year? <em>e.g. health and steady income</em></div>${chips(AREAS, 'matters', 'What matters most this year')}<div class="lines" style="min-height:60px"${dn('dir_matters', 'What matters most to me this year')}></div></div>
+  ${area('What do I want to change?', 'e.g. inconsistent work and sleep', 2, '', 'dir_change')}
+  ${area('What am I deliberately not pursuing?', 'e.g. starting several new projects', 2, 'acc', 'dir_not')}`,
   `<div class="small">The last question matters most. Choosing what not to do protects the rest.</div>`));
 
-  // 6 Outcomes
-  P.push(page(6, 'YEAR · STEP 3 OF 5 · OUTCOMES · 10 MIN', 'Keep the year in sight. Focus on this season.', `
-  ${area('One year from now, I’d be glad if…', '', 2)}
-  <p class="lead sm">Give each season one provisional focus. <b>Only Season 1 gets planned in detail.</b> Change any of these at any review.</p>
-  ${SEASONS.map(([n]) => `<div class="srow"><span class="sn${n === 1 ? ' acc' : ''}">${n}</span><div class="box${n === 1 ? ' acc' : ''}"><div class="lbl">Season ${n} focus <em>${['now: plan in detail', 'provisional', 'provisional', 'provisional'][n - 1]}</em></div><div class="lines" style="min-height:60px"></div></div></div>`).join('')}
-  <div class="opts one">${cb()} Each season focus supports my direction on page 5.</div>`));
+  // 6 Season focus
+  P.push(page(6, 'YEAR · STEP 3 OF 4 · SEASONS · 5 MIN · OPTIONAL', 'What might each season focus on?', `
+  ${area('One year from now, I’d be glad if…', 'optional', 2, '', 'year_glad')}
+  <p class="lead sm"><b>Only Season 1 matters now.</b> The others can stay blank, and you can change any of them later.</p>
+  ${SEASONS.map(([n]) => `<div class="srow"><span class="sn${n === 1 ? ' acc' : ''}">${n}</span>${area(`Season ${n} focus`, n === 1 ? 'now' : 'later · optional', 2, n === 1 ? 'acc' : '', `s${n}_focus`)}</div>`).join('')}`));
 
-  // 7 Not Now + commitments
-  P.push(page(7, 'YEAR · STEP 4 OF 5 · PROTECT · 10 MIN', 'What waits, and what can’t.', `
-  ${area('Not Now list', 'Good ideas that wait. Waiting isn’t abandoning. Review at each season change.', 5)}
-  <div class="box"><div class="lbl">Real commitments and deadlines <em>These stay no matter how the plan changes.</em></div>
-   <div class="ctab"><div class="ch"><span>What</span><span>By when</span><span>First step</span></div>${Array.from({ length: 6 }, () => `<div class="cr">${fl()}${fl()}${fl()}</div>`).join('')}</div></div>
-  <div class="note"><b>Missed tracking?</b> Skip it. <b>Missed a real commitment?</b> Reassess it here, today.</div>`));
+  // 7 Ideas for later + commitments
+  P.push(page(7, 'YEAR · STEP 4 OF 4 · PROTECT · 10 MIN', 'What waits, and what can’t.', `
+  <div class="box"><div class="lbl">Ideas for later <em>Good ideas can wait. Waiting isn’t abandoning.</em></div>
+   <div class="ctab"><div class="ch two"><span>Idea</span><span>Look again in</span></div>${Array.from({ length: 7 }, (_, i) => `<div class="cr two">${fl('', `idea_${i + 1}`, `Idea ${i + 1}`)}${fl('', `idea_${i + 1}_when`, `Idea ${i + 1}: look again in`)}</div>`).join('')}</div></div>
+  <div class="box"><div class="lbl">Deadlines that don’t move <em>These stay no matter how the plan changes.</em></div>
+   <div class="ctab"><div class="ch"><span>What</span><span>By when</span><span>First step</span></div>${Array.from({ length: 5 }, (_, i) => `<div class="cr">${fl('', `due_${i + 1}_what`, `Deadline ${i + 1}: what`)}${fl('', `due_${i + 1}_when`, `Deadline ${i + 1}: by when`)}${fl('', `due_${i + 1}_step`, `Deadline ${i + 1}: first step`)}</div>`).join('')}</div>
+   <div class="opts one">${cb(0, 'deadlines_in_calendar', 'I put these deadlines in my calendar')} I put these in my calendar. <em>An alert there will find you. This page won’t.</em></div></div>
+  <div class="note"><b>Missed tracking?</b> Skip it. <b>Missed a real deadline?</b> Check what’s still due here, today.</div>`));
 
   // 8 Example
   P.push(page(8, 'EXAMPLE · SAM’S YEAR, FILLED IN', 'A finished plan, for a feel.', `
-  <div class="box ex"><div class="lbl">Direction (page 5)</div><p class="hw">Matters most: health and steady income. Change: inconsistent work and sleep. Keep: friends and free time. Not pursuing: starting new projects.</p></div>
-  <div class="box ex"><div class="lbl">Season 1, Goal 1 (page 9)</div><p class="hw"><b>Goal:</b> a steady sleep and work routine. <b>Done in 13 weeks:</b> in bed by 11:30 on 5 nights a week.<br>
-   <b>Normal action:</b> phone on the charger at 10:45. <b>Minimum action:</b> phone on the charger in the hall. <b>Progress measure:</b> nights in bed by 11:30. <b>Recovery action:</b> next evening, charger first, nothing else.<br>
-   <b>If</b> it’s 10:45 <b>then I</b> put the phone on the hall charger. <b>Reward:</b> a good coffee next morning.</p></div>
-  <div class="box ex"><div class="lbl">Weekly tracker (page 10)</div>
-   <div class="etab"><div class="eh"><span>Week</span><span>Showed up?</span><span>Progress</span><span>Next action</span></div>
-   ${[['1', 1, '4 nights', 'Find a charger spot'], ['2', 1, '5 nights', 'Keep going'], ['3', 0, '—', 'Restart: charger first'], ['4', 1, '3 nights', 'Add the 10:45 alarm']].map(r => `<div class="er"><span>${r[0]}</span><span>${r[1] ? '✓ Yes' : 'Pause'}</span><span>${r[2]}</span><span>${r[3]}</span></div>`).join('')}</div>
-   <p class="hw sm">Week 3 was a pause. Sam skipped the catch-up and restarted with the minimum action.</p></div>
-  <div class="box ex"><div class="lbl">Season 1 review (page 11)</div><p class="hw">Reached “done”? <b>Partly</b> (4 of 5 nights). Decision: <b>Simplify.</b> Keep sleep, drop work blocks to 2 a week next season. One line added to the Year record (page 20).</p></div>`));
+  <div class="box ex"><div class="lbl">Direction (page 5)</div><p class="hw">Matters most: health and steady income. Change: inconsistent work and sleep. Not pursuing: starting new projects.</p></div>
+  <div class="box ex"><div class="lbl">Season 1, main goal (page 9)</div><p class="hw"><b>What I want:</b> a steady sleep routine. <b>Success:</b> in bed by 11:30 on 5 nights a week.<br>
+   <b>Regularly:</b> phone on the charger at 10:45. <b>Smallest version:</b> phone on the charger in the hall. <b>To remember:</b> if it’s 10:45, I put the phone on the hall charger.<br>
+   <b>Optional reward:</b> a good coffee next morning.</p></div>
+  <div class="box ex"><div class="lbl">Weekly record (page 10)</div>
+   <div class="etab"><div class="eh"><span>Week</span><span>Moved?</span><span>What moved</span><span>Next step</span></div>
+   ${[['Jan 4–10', 1, '4 nights', 'Find a charger spot'], ['Jan 11–17', 1, '5 nights', 'Keep going'], ['Jan 18–24', 0, '—', 'Smallest version: charger first'], ['Jan 25–31', 1, '3 nights', 'Add a 10:45 alarm']].map(r => `<div class="er"><span>${r[0]}</span><span>${r[1] ? '✓ Moved' : 'Paused'}</span><span>${r[2]}</span><span>${r[3]}</span></div>`).join('')}</div>
+   <p class="hw sm">The third week was a pause. Sam skipped the catch-up and restarted with the smallest version.</p></div>
+  <div class="box ex"><div class="lbl">Season 1 review (page 11)</div><p class="hw">Reached “done”? <b>Partly</b> (4 of 5 nights). What now? <b>Simplify:</b> keep sleep, drop work blocks to 2 a week. One line goes into the Year record (page 20).</p></div>
+  <div class="box ex"><div class="lbl">Changed their mind? (goal log, page 9)</div><p class="hw">Week 9: swapped “steady sleep” for “finish the portfolio” after the sleep goal got easy. The old goal went into the log. The weekly record stayed as it was.</p></div>`));
 
   // seasons
-  const goalCard = (g, s) => `<div class="gc"><div class="gh"><span class="big sm">${g}</span><div class="f grow"><div class="lbl">Goal ${g}</div>${fl()}</div></div>
-   <div class="r one">${fld('Done in 13 weeks looks like', 'something I can point to', 'acc')}</div>
-   <div class="r">${fld('Normal action', 'e.g. 25 min, 3 times a week')}${fld('Minimum action', 'for hard days only')}</div>
-   <div class="r">${fld('Progress I’ll measure', 'pages, nights, workouts…')}${fld('Recovery action', 'my way back in')}</div>
-   <div class="r">${fld('If ______ then I ______', '')}${fld('Same-day reward', '')}</div></div>`;
-  const goals = (n, pg) => page(pg, `SEASON ${n} · PLAN · 15 MIN`, `<span class="big">${n}</span> Season ${n}: goals`, `
-   <div class="g2 head"><div class="f"><div class="lbl">Season ${n} starts</div>${fl()}</div><div class="f"><div class="lbl">Season focus (page 6)</div>${fl()}</div></div>
-   <p class="lead sm">Up to three active goals. Everything else stays on the Not Now list (page 7). <b>Finished a goal early?</b> Move the next Not Now item into a free slot and start it in the tracker.</p>
-   ${[1, 2, 3].map(g => goalCard(g)).join('')}`, '', nav(n));
-  const tracker = (n, pg) => page(pg, `SEASON ${n} · WEEKLY · 2 MIN A WEEK`, `<span class="big">${n}</span> Season ${n}: weekly tracker`, `
-   <div class="trk"><div class="tr th"><span>Wk</span>${[1, 2, 3].map(g => `<div class="tc"><div class="f grow"><div class="lbl">Goal ${g}: showed up? progress</div>${fl()}</div></div>`).join('')}<div class="tc"><b class="lbl">Next action</b></div></div>
-   ${Array.from({ length: 13 }, (_, i) => `<div class="tr${i === 12 ? ' flex' : ''}"><span>${i === 12 ? '13' : i + 1}</span>${[1, 2, 3].map(() => `<div class="tc">${cb()}${fl('g')}</div>`).join('')}<div class="tc">${i === 12 ? `<em>Flex week: recover, reflect, transition (${n === 4 ? 'page 20' : 'next page'})</em>` : fl('g')}</div></div>`).join('')}</div>
-   <div class="rule"><b>Your 2 minutes:</b> 1 Showed up? Tick the circle, leave it blank for a pause. 2 What moved? Write the number. 3 Next action: one small step. <b>Missed a weekly review? Skip it. Start with the current week. No catch-up.</b></div>`, '', nav(n));
-  const decide = (g) => `<div class="gc dc"><div class="f grow"><div class="lbl">Goal ${g}</div>${fl()}</div><div class="drow"><span class="lbl">Reached “done”?</span>${opts(['Yes', 'Partly', 'Not yet'])}</div><div class="drow"><span class="lbl">Decision</span>${opts(['Continue', 'Simplify', 'Change approach', 'Replace or release'])}</div></div>`;
-  const review = (n, pg, ttl, extra) => page(pg, `SEASON ${n} · REVIEW · 20 MIN IN THE FLEX WEEK`, `<span class="big">${n}</span> ${ttl}`, `
-   <p class="lead sm">Short on energy? Do only the decisions, then add one line to the Year record (page 20). <b>Priorities changed completely?</b> Rewrite page 5 and re-pick this season’s goals. <b>Achieved nothing?</b> That is information: choose a decision and continue.</p>
-   ${[1, 2, 3].map(decide).join('')}
-   <div class="grid g2">${area('What worked, what didn’t', '', 2)}${area('What changed in my life or commitments', '', 2)}</div>
+  const goals = (n, pg) => page(pg, `SEASON ${n} · PLAN · 10 MIN`, `<span class="big">${n}</span> Season ${n}: my goal`, `
+   <div class="g2 head">${Y.dated ? `<div class="f"><div class="lbl">Season ${n}</div><div class="static">${range(n)}</div></div>` : fld(`Season ${n} starts`, '', '', `s${n}_start`)}${fld('What I might focus on', 'from page 6', '', `s${n}_focus`)}</div>
+   <p class="lead sm"><b>One main goal.</b> Everything else waits on Ideas for later (page 7).</p>
+   <div class="gc"><div class="gh"><span class="big sm">1</span>${fld('What do I want?', 'my main goal', '', `s${n}_goal1_name`)}</div>
+    <div class="r one">${fld('What does success look like?', 'something I can point to', 'acc tall', `s${n}_success`)}</div>
+    <div class="r">${fld('What will I do regularly?', 'e.g. 20 min after dinner', '', `s${n}_regular`)}${fld('My smallest version', 'for hard days', '', `s${n}_smallest`)}</div>
+    <div class="r one">${fld('What will help me remember?', 'an alarm, a place, “if … then …”', '', `s${n}_cue`)}</div></div>
+   <div class="opt"><span class="tag">Optional</span>${fld('A reward I’ll give myself', '', '', `s${n}_reward`)}${fld('How I’ll start again after a gap', '', '', `s${n}_again`)}</div>
+   <div class="opt"><span class="tag">Optional</span>${fld('Another goal', 'one line', '', `s${n}_goal2`)}${fld('Another goal', 'one line', '', `s${n}_goal3`)}</div>
+   <div class="box log"><div class="lbl">Goal log <em>Finished early or changed your mind? Copy the old goal here, then write the new one above. Your weekly record stays as it is. More than four changes? Jot a note and carry on.</em></div>
+    <div class="lg lh"><span>Goal</span><span>From wk</span><span>To wk</span><span>What happened</span></div>
+    ${[1, 2, 3, 4].map(r => `<div class="lg">${fl('', `s${n}_log${r}_goal`, `Goal log ${r}: goal`)}${fl('', `s${n}_log${r}_from`, `Goal log ${r}: from week`)}${fl('', `s${n}_log${r}_to`, `Goal log ${r}: to week`)}${fl('', `s${n}_log${r}_outcome`, `Goal log ${r}: what happened`)}</div>`).join('')}</div>`, '', nav(n), 'plan');
+
+  const tracker = (n, pg) => page(pg, `SEASON ${n} · WEEKLY · 2 MIN`, `<span class="big">${n}</span> Season ${n}: weekly record`, `
+   <div class="trk"><div class="tr th"><span>Wk</span><span>${Y.dated ? 'Dates' : 'Week of'}</span><span>Moved</span><span>Paused</span><span class="l">What moved? <em>a number, a few words or a milestone</em></span><span class="l">Next step</span></div>
+   ${Array.from({ length: 13 }, (_, i) => { const p2 = String(i + 1).padStart(2, '0'), pre = `s${n}_w${p2}`; return `<div class="tr${i === 12 ? ' flex' : ''}"><span>${i + 1}</span><span class="dt">${Y.dated ? wk(n, i) : fl('g', `${pre}_date`, `Season ${n} week ${i + 1}: dates`)}</span><span>${cb(0, `${pre}_moved`, `Season ${n} week ${i + 1}: moved`)}</span><span>${cb(0, `${pre}_paused`, `Season ${n} week ${i + 1}: paused`)}</span><div class="tc">${i === 12 ? `<em>A week to rest, review or adjust</em>` : fl('g m', `${pre}_what`, `Season ${n} week ${i + 1}: what moved`)}</div><div class="tc">${i === 12 ? `<em>Review: page ${n === 4 ? 20 : [11, 14, 17][n - 1]}</em>` : fl('g m', `${pre}_next`, `Season ${n} week ${i + 1}: next step`)}</div></div>`; }).join('')}</div>
+   <div class="g2 pk"><div class="rule"><b>Your 2 minutes:</b> tick Moved or Paused · write what moved · write one next step. <b>Missed weeks stay blank. No catch-up.</b></div>${fld('Back after a break? I picked up again at week', '', '', `s${n}_pickup`)}</div>`, '', nav(n), 'track');
+
+  const review = (n, pg, ttl, extra, nextLabel) => page(pg, `SEASON ${n} · REVIEW · 2 MIN OR 20`, `<span class="big">${n}</span> ${ttl}`, `
+   <p class="lead sm"><b>Short on energy?</b> Do only the first box.</p>
+   <div class="box acc rv"><div class="lbl">The 2-minute review</div>${fld('What moved this season?', '', 'acc', `s${n}_r_moved`)}
+    <div class="drow"><span class="lbl">Reached “done”?</span>${opts(['Yes', 'Partly', 'Not yet'], `s${n}_reached`, `Season ${n} reached done`)}</div>
+    <div class="drow"><span class="lbl">What now?</span>${opts(['Continue', 'Simplify', 'Change approach', 'Change it or let it go'], `s${n}_decision`, `Season ${n} decision`)}</div></div>
+   <div class="grid g2">${area('What worked, what didn’t', '', 2, '', `s${n}_r_worked`)}${area('What changed in my life or commitments', '', 2, '', `s${n}_r_changed`)}</div>
    ${extra}
-   ${area('Next season: up to 3 goals', 'Pull from the Not Now list (page 7). Carry over only what still fits.', 2, 'acc')}`, '', nav(n));
-  P.push(goals(1, 9), tracker(1, 10), review(1, 11, 'Season 1 review and transition', `<div class="box"><div class="lbl">Does my annual direction (page 5) still fit?</div>${opts(['Yes', 'Adjust it'])}</div>`));
-  P.push(goals(2, 12), tracker(2, 13), review(2, 14, 'Season 2 review and midyear reset', `<div class="box"><div class="lbl">Half-year check <em>Progress against my annual outcomes (page 6)</em></div><div class="lines" style="min-height:60px"></div>${opts(['Direction still fits', 'Adjust direction', 'Re-plan the rest of the year'])}</div>`));
-  P.push(goals(3, 15), tracker(3, 16), review(3, 17, 'Season 3 review and year-end focus', `<div class="box"><div class="lbl">Year-end focus <em>What is realistic for the last 13 weeks? Choose achievable outcomes.</em></div><div class="lines" style="min-height:60px"></div></div>`));
+   <div class="box"><div class="lbl">${nextLabel} <em>copies to the next goal page</em></div>${fl('big', `s${n + 1}_goal1_name`, `Season ${n + 1} main goal`)}</div>
+   <div class="note"><b>Priorities changed completely?</b> Rewrite page 5 and choose this season’s goal again. <b>Achieved nothing?</b> That is information: choose “what now” and carry on.</div>`, '', nav(n), 'review');
+  P.push(goals(1, 9), tracker(1, 10), review(1, 11, 'Season 1 review and transition', `<div class="box"><div class="lbl">Does my yearly direction (page 5) still fit?</div>${opts(['Yes', 'Adjust it'], 's1_direction_fit', 'Direction still fits')}</div>`, 'Next season: my main goal'));
+  P.push(goals(2, 12), tracker(2, 13), review(2, 14, 'Season 2 review and midyear reset', `<div class="box"><div class="lbl">Half-year check <em>How am I doing against what I want this year (page 6)?</em></div><div class="lines" style="min-height:60px"${dn('s2_halfyear', 'Half-year check')}></div>${opts(['Direction still fits', 'Adjust direction', 'Re-plan the rest of the year'], 's2_direction_fit', 'Half-year direction check')}</div>`, 'Next season: my main goal'));
+  P.push(goals(3, 15), tracker(3, 16), review(3, 17, 'Season 3 review and year-end focus', `<div class="box"><div class="lbl">One achievable outcome before the year ends <em>Pick something realistic.</em></div>${fl('big', 's3_yearend_outcome', 'One achievable outcome before the year ends')}</div>`, 'Next season: my main goal'));
   P.push(goals(4, 18), tracker(4, 19));
 
-  // 20 Annual review + year record
-  P.push(page(20, 'YEAR · REVIEW · 30 MIN', 'Annual review and year record', `
-  <p class="lead sm"><b>First, close Season 4</b> (your flex week). Do only the decisions if energy is low. Then the year.</p>
-  ${[1, 2, 3].map(decide).join('')}
-  <div class="box"><div class="lbl">Year record <em>One row per season, filled in at each review. Completed cycles add up here.</em></div>
-   <div class="yrec">${SEASONS.map(([n]) => `<div class="yr"><span class="sn">${n}</span><div class="f grow"><div class="lbl">Focus and what happened</div>${fl()}</div>${opts(['Reached', 'Partly', 'Not yet'])}</div>`).join('')}</div></div>
-  <div class="grid g2">${area('What I’m proud of', '', 1)}${area('What I learned about how I work', '', 1)}</div>
-  <div class="grid g2">${area('What I keep for next year', '', 1)}${area('What I leave behind', '', 1)}</div>
-  ${area('The year in one line', '', 1, 'acc')}
-  <div class="note"><b>Finished the year?</b> Use this direction again or write a new one. Your Not Now list carries over. <b>Priorities changed completely?</b> Rewrite page 5.</div>`, '', nav('Y')));
+  // 20 Season 4 review + year record + optional annual reflection
+  P.push(page(20, 'SEASON 4 · REVIEW · THEN THE YEAR', 'Close the season. Look at the year.', `
+  <div class="box acc rv"><div class="lbl">Season 4: the 2-minute review <em>Finish what’s open before starting anything new.</em></div>${fld('What moved this season?', '', 'acc', 's4_r_moved')}
+   <div class="drow"><span class="lbl">Reached “done”?</span>${opts(['Yes', 'Partly', 'Not yet'], 's4_reached', 'Season 4 reached done')}</div>
+   <div class="drow"><span class="lbl">What now?</span>${opts(['Continue', 'Simplify', 'Change approach', 'Change it or let it go'], 's4_decision', 'Season 4 decision')}</div></div>
+  <div class="box"><div class="lbl">Year record <em>What I did and learned each season. It fills in as you go.</em></div>
+   <div class="yrec">${SEASONS.map(([n]) => `<div class="yr"><span class="sn">${n}</span><div class="f grow"><div class="lbl">Season ${n}</div>${fl('', `yr_s${n}`, `Year record: season ${n}`)}</div></div>`).join('')}</div></div>
+  <div class="lead sm"><b>Optional: the year in view.</b> Skip it if you’re done.</div>
+  <div class="grid g2">${area('A first step I took', '', 1, '', 'yr_first')}${area('A result I’m glad of', '', 1, '', 'yr_result')}</div>
+  <div class="grid g2">${area('A time I came back after a break', '', 1, '', 'yr_back')}${area('What I learned about how I work', '', 1, '', 'yr_learned')}</div>
+  <div class="grid g2">${area('The year in one line', '', 1, 'acc', 'yr_line')}${area('Where I’ll start next year', '', 1, '', 'next_year')}</div>
+  <div class="note"><b>Finished the year?</b> Use this direction again or write a new one on page 5. Your Ideas for later carry over. <b>Priorities changed completely?</b> Rewrite page 5.</div>`, '', nav('Y'), 'review'));
 
-  // 21 Restart
-  P.push(page(21, 'ANY TIME · READ THIS LATER', 'Fell off? Start here.', `
-  <p class="lead">You will have weeks, sometimes months, where nothing happens. Everyone does. The plan expects it. <b>Pause is part of the plan.</b></p>
-  <h3>Back after a gap? Resume here</h3>
+  // 21 Returning
+  P.push(page(21, 'ANY TIME · NO CATCH-UP NEEDED', 'Start here whenever you return.', `
+  <p class="lead">Weeks or months can go by. Everyone has them. <b>Nothing is lost and nothing needs catching up.</b> Do these three things, right here.</p>
   <div class="restart">
-   <div><span class="num sage">1</span><span><b>Skip missed tracking.</b> Don’t backfill. Start with the current week.</span></div>
-   <div><span class="num sage">2</span><span><b>Reassess commitments.</b> Open page 7. Anything with a real deadline gets a next action today.</span></div>
-   <div><span class="num sage">3</span><span><b>Do the minimum action</b> for one goal and tick this week.</span></div>
-   <div class="long"><span class="num sage">!</span><span><b>Away for 8 weeks or more, or missed a whole season?</b> Don’t resume mid-season. Do only the decisions on the next review page, write today’s date as the start of a new season, and begin there. Earlier records stay on page 20. Nothing is lost.</span></div></div>
+   <div><span class="num sage">1</span><div class="f grow"><div class="lbl">What needs my attention today?</div>${fl('', 'restart_attention', 'What needs my attention today')}</div></div>
+   <div><span class="num sage">2</span><div class="f grow"><div class="lbl">The smallest useful thing I can do</div>${fl('', 'restart_smallest', 'The smallest useful thing I can do')}</div></div>
+   <div><span class="num sage">3</span><span>${cb(0, 'restart_done', 'I did it')} <b>I did it.</b> That counts as coming back.</span></div></div>
+  <h3>When you’re ready</h3>
+  <p class="lead sm">${Y.dated ? 'Open the weekly record for the season you’re in (page 3 lists the dates), find this week and carry on. Missed weeks stay blank.' : 'Open your latest weekly record, write this week’s date and carry on. Missed weeks stay blank. Your seasons only shift if you choose to start a new one.'} Then check what’s still due on <a href="#p7">page 7</a>.</p>
+  <div class="opts one">${nav(0).replace('class="yb"', 'class="yb big"')}${Y.dated ? '' : `<span>${cb(0, 'new_season', 'I am starting a new season now')} I’m choosing a fresh start. I’ll write today’s date on that season’s goal page.</span>`}</div>
   <h3>What is the plan telling you?</h3>
-  <div class="dec"><div><b>The plan works.</b> Continue.</div><div><b>It’s overwhelming.</b> Simplify.</div><div><b>It isn’t producing results.</b> Change the approach.</div><div><b>It no longer matters.</b> Replace or release it.</div></div>
-  <div class="grid g2">${area('A kind thing I’ll say to myself when I fall off', '', 2)}${area('Someone I can tell when I restart', '', 2)}</div>
-  <div class="log"><div class="lbl">Restart log <em>no dates · tick one each time you come back</em></div><div class="ticks">${Array.from({ length: 12 }, () => cb()).join('')}</div><p class="note">Coming back is the skill.</p></div>`,
-  why('Self-criticism is linked to worse mental health in adults with ADHD, so this page asks for adjusting, not catching up.')).replace('class="page"', 'class="page restartpage"'));
+  <div class="dec"><div><b>It works.</b> Continue.</div><div><b>It’s overwhelming.</b> Simplify.</div><div><b>It isn’t producing results.</b> Change the approach.</div><div><b>It no longer matters.</b> Change it or let it go.</div></div>
+  <div class="grid g2">${area('A kind thing I’ll say to myself', '', 1, '', 'kind_words')}${area('Someone I can tell when I restart', '', 1, '', 'tell_someone')}</div>
+  <div class="log"><div class="lbl">Times I came back <em>no dates · tick one each time</em></div><div class="ticks">${Array.from({ length: 12 }, (_, i) => cb(0, `restart_log_${String(i + 1).padStart(2, '0')}`, `Time I came back ${i + 1}`)).join('')}</div></div>`, '', '', 'restartpage'));
 
   // 22 Cards
-  P.push(page(22, 'CUT OUT · REMINDER CARDS', 'Put the plan where it happens.', `
-  <p class="lead sm">Copy your if-then plans onto these cards. Cut them out. Put each one exactly where the “if” happens: the mirror, the laptop, the fridge, the front door, inside your wallet.</p>
-  <div class="cards">${Array.from({ length: 6 }, () => `<div class="card"><div><b>IF</b>${fl()}</div><div><b>THEN I</b>${fl()}</div><em>Put me: ______________</em></div>`).join('')}</div>
+  P.push(page(22, 'CUT OUT · REMINDER CARDS · OPTIONAL', 'Put the plan where it happens.', `
+  <p class="lead sm"><b>Start with one card.</b> The others are optional. Write an “if … then …” from your goal page, cut it out and put it exactly where the “if” happens: the mirror, the laptop, the fridge, the front door.</p>
+  <div class="cards">${Array.from({ length: 6 }, (_, i) => `<div class="card"><div><b>IF</b>${fl('', `card${i + 1}_if`, `Card ${i + 1}: if`)}</div><div><b>THEN I</b>${fl('', `card${i + 1}_then`, `Card ${i + 1}: then I`)}</div><em>Put me: ______________</em></div>`).join('')}</div>
   <div class="note">Tablet user? Screenshot a card and set it as a reminder at the right time or place.</div>`));
 
   // 23 Wallpaper + reminders
-  P.push(page(23, 'YOUR PHONE', 'Your season, where you actually look.', `
+  P.push(page(23, 'YOUR PHONE · OPTIONAL', 'Your goal, where you actually look.', `
   <div class="two"><div>
-  <ol class="steps tight"><li>Open <b>Lockscreen-Wallpaper-Editor.html</b> in any browser (in the Extras folder).</li><li>Type your word, the season, <b>one</b> main outcome, your next action and one if-then.</li><li>Tap Download, then set the image as your lock screen.</li><li><b>Update it at the start of every season</b>, or when priorities change.</li></ol>
-  <p class="note">A picture you see every day fades into the background. Changing it each season brings it back.</p>
-  <p class="note"><b>Season alerts:</b> ${Y.icsLong}</p>
+  <ol class="steps tight"><li>Open <b>Lockscreen-Wallpaper-Editor.html</b> in any browser (${MORE} › Extras).</li><li>Type your current focus and one cue. Tick <b>Discreet</b> if you’d rather show only one word.</li><li>Tap Download, then set the image as your lock screen.</li><li><b>Update it only when your goal changes.</b></li></ol>
+  <p class="note"><b>Season alerts (optional):</b> ${Y.icsLong} <b>When one appears,</b> open page 3 or your tracker and do the next step.</p>
+  <p class="note">${cb(0, 'alerts_set', 'I set my season alerts')} I set my season alerts. <em>Optional.</em></p>
   <p class="note"><b>Word ideas:</b> steady · enough · finish · gentle · show up · simple · brave</p>
-  <p class="done">Your direction is set. Your first season is ready. ${cb()}</p></div>
-  <div class="phone"><div class="word">STEADY</div><div class="s">My current season</div><div class="o"><i>My main outcome</i><span>Finish the first draft.</span></div><div class="o"><i>My next action</i><span>Write one paragraph.</span></div><div class="it">If I feel overwhelmed, I’ll write one sentence.</div><div class="pp">Progress, not perfection.</div></div></div>`));
+  <p class="done">Optional. Skip this page and the planner still works.</p></div>
+  <div class="phone"><div class="word">STEADY</div><div class="o"><i>Current focus</i><span>Finish the first draft.</span></div><div class="o"><i>When I sit at my desk</i><span>Write one paragraph before opening social media.</span></div><div class="pp">Progress, not perfection.</div></div></div>`));
 
   // 24 References
   const ref = (a, t, j, doi) => `<li>${a} ${t} <i>${j}</i>${doi ? ` <a href="https://doi.org/${doi}">doi.org/${doi}</a>` : ''}</li>`;
-  P.push(page(24, 'SOURCES · FOR THE CURIOUS', 'What the research says, and what it doesn’t.', `
+  P.push(page(24, 'SOURCES · OPTIONAL READING', 'What the research says, and what it doesn’t.', `
   <table class="ct"><tr><th>Basis</th><th>Design choice</th><th>What research supports</th><th>Limits</th></tr>
   <tr><td><b>Research-informed</b></td><td>Shorter horizons, visible time</td><td>Time-perception differences in ADHD are reported across studies [1].</td><td>No study tests a 13-week season.</td></tr>
-  <tr><td><b>Research-informed</b></td><td>Same-day reward</td><td>Stronger preference for small, immediate rewards in ADHD [2].</td><td>Lab choice tasks, not planners.</td></tr>
-  <tr><td><b>Research-informed</b></td><td>If-then plans, cues at point of use</td><td>Helped self-control in children with ADHD [4, 5, 6]. Barkley’s framework stresses supports at the point of performance [9].</td><td>Mostly children, small samples.</td></tr>
-  <tr><td><b>Research-informed</b></td><td>Goals that feel doable</td><td>Lower expectancy partly explains ADHD–procrastination links [3].</td><td>Correlational. “About 70%” is our rule of thumb, not an established threshold.</td></tr>
+  <tr><td><b>Research-informed</b></td><td>An immediate reward (optional)</td><td>Stronger preference for small, immediate rewards in ADHD [2].</td><td>Lab choice tasks, not planners.</td></tr>
+  <tr><td><b>Research-informed</b></td><td>If-then plans, cues where the action happens</td><td>Helped self-control in children with ADHD [4, 5, 6]. Barkley’s framework stresses supports where the action happens [9].</td><td>Mostly children, small samples.</td></tr>
+  <tr><td><b>Research-informed</b></td><td>Goals that feel doable</td><td>Lower expectancy partly explains ADHD–procrastination links [3].</td><td>Correlational. “About 70%” is our rule of thumb, not a threshold.</td></tr>
   <tr><td><b>Research-informed</b></td><td>Adjust, don’t catch up</td><td>Low self-compassion contributes to worse mental health in adults with ADHD [7].</td><td>Survey study; no test of this workbook.</td></tr>
-  <tr><td><b>Research-informed</b></td><td>Change each season</td><td>Novelty processing differs in adult ADHD [8].</td><td>Brain-imaging study; indirect link to planning.</td></tr>
-  <tr><td><b>Our design choice</b></td><td>13-week seasons, 3-goal cap, flex week, four review decisions, 2-minute weekly check</td><td>No research test of these specifics.</td><td>Sensible defaults. Change them if they don’t fit you.</td></tr></table>
+  <tr><td><b>Research-informed</b></td><td>Change things up each season</td><td>Novelty processing differs in adult ADHD [8].</td><td>Brain-imaging study; indirect link to planning.</td></tr>
+  <tr><td><b>Our design choice</b></td><td>13-week seasons, one main goal, a week to rest/review/adjust, four review decisions, 2-minute weekly record</td><td>No research test of these specifics.</td><td>Sensible defaults. Change them if they don’t fit you.</td></tr></table>
   <ol class="refs">
   ${ref('Metcalfe, K. B., McFeaters, C. D., &amp; Voyer, D. (2024).', 'Time-perception deficits in attention-deficit/hyperactivity disorder: A systematic review and meta-analysis.', 'Developmental Neuropsychology, 49(1), 1–24.', '10.1080/87565641.2023.2293712')}
   ${ref('Marx, I., Hacker, T., Yu, X., Cortese, S., &amp; Sonuga-Barke, E. (2021).', 'ADHD and the choice of small immediate over larger delayed rewards: A comparative meta-analysis.', 'Journal of Attention Disorders, 25(2), 171–187.', '10.1177/1087054718772138')}
@@ -215,8 +235,8 @@ h3{font:600 8.5pt Inter;text-transform:uppercase;letter-spacing:.08em;color:var(
 .box{flex:1 1 auto;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:#fff8}
 .box.acc{border-color:var(--acc);border-width:1.4px}.box.acc>.lbl{color:var(--acc)}
 .lbl{font:600 8.5pt Inter;margin-bottom:2px}.lbl em,.f em{font:400 8pt Inter;color:var(--soft);font-style:normal;margin-left:4px}
-.lines{flex:1;background:repeating-linear-gradient(transparent 0 29px,var(--line) 29px 30px)}
-.fl{height:26px;border-bottom:1px solid var(--line);flex:1}.f{display:flex;flex-direction:column}.f.grow{flex:1}.fl.acc{border-color:var(--acc)}
+.lines{flex:1;overflow:hidden;position:relative}.rl{display:block;height:30px;border-bottom:1px solid var(--line)}
+.fl{height:26px;border-bottom:1px solid var(--line);flex:1}.fl.big{height:40px;min-height:40px;flex:none}.f{display:flex;flex-direction:column}.f.grow{flex:1}.fl.acc{border-color:var(--acc)}
 .grid{display:grid;gap:10px;flex:1 1 auto}.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:2px 0 10px}.g4 .fl,.g2 .fl{min-height:30px}
 .head{flex:none}
 .opts{display:flex;gap:14px;flex-wrap:wrap;font-size:9.5pt;align-items:center}.opts.one{padding-top:2px}
@@ -236,8 +256,8 @@ h3{font:600 8.5pt Inter;text-transform:uppercase;letter-spacing:.08em;color:var(
 .gc{flex:1;border:1px solid var(--line);border-radius:10px;padding:6px 12px;display:flex;flex-direction:column;gap:2px;background:#fff8}.gh{display:flex;align-items:flex-end}.gc .r{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1}.gc .f{flex:1}.gc .f .fl{min-height:20px;height:20px}.gc.dc .r,.gc.dc .f{flex:none}.gc .r.one{grid-template-columns:1fr}
 .dc{flex:none}.drow{display:flex;gap:12px;align-items:center;padding:1px 0}.drow .lbl{width:110px;margin:0}
 .trk{flex:1;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff8}
-.tr{display:grid;grid-template-columns:30px 1fr 1fr 1fr 1.25fr;flex:1;border-top:1px solid var(--line);font:600 8.5pt Inter}.tr.th{border-top:none;background:var(--fill);flex:none;padding:4px 0}.tr>span{display:flex;align-items:center;justify-content:center;color:var(--soft)}
-.tc{display:flex;align-items:center;gap:4px;padding:0 6px;border-left:1px solid var(--line)}.tc .cb{margin:0}.tc .fl{height:20px}.tr.flex{background:var(--fill)}.tc em{font:400 8pt Inter;color:var(--soft)}
+.tr{display:grid;grid-template-columns:30px 74px 50px 50px 1.6fr 1.6fr;flex:1;border-top:1px solid var(--line);font:600 8.5pt Inter}.tr.th{border-top:none;background:var(--fill);flex:none;padding:4px 0}.tr>span{display:flex;align-items:center;justify-content:center;color:var(--soft)}
+.tc{display:flex;align-items:center;gap:4px;padding:0 6px;border-left:1px solid var(--line)}.tc .cb{margin:0}.tc .fl{height:100%;min-height:26px;max-height:40px;border-bottom:1px solid var(--line)}.trk .cb{width:19px;height:19px;margin:0}.tr .dt{font:500 8pt Inter;color:var(--soft)}.tr .dt .fl{width:100%;height:22px;min-height:0}.tr.th .l{justify-content:flex-start;padding-left:6px}.tr.th em{font:400 7pt Inter;margin-left:3px}.pk{align-items:end;flex:none}.tr.flex{background:var(--fill)}.tc em{font:400 8pt Inter;color:var(--soft)}
 .yrec{display:flex;flex-direction:column;gap:6px;flex:1}.yr{display:flex;gap:10px;align-items:flex-end;flex:1}
 .restartpage{background:#F3F5F1}.restartpage .cb{border-color:var(--sage)}
 .restart{display:flex;flex-direction:column;gap:8px;font-size:10.5pt}.restart>div{background:#fff;border:1px solid #d5ddd3;border-radius:10px;padding:8px 12px;display:flex;align-items:center}
@@ -255,40 +275,86 @@ h3{font:600 8.5pt Inter;text-transform:uppercase;letter-spacing:.08em;color:var(
 .refs{font-size:9pt;line-height:1.4;padding-left:18px;color:#3b3935;display:flex;flex-direction:column;gap:3px}.refs a{color:var(--acc);word-break:break-all}
 .cover{background:var(--ink);color:var(--paper);padding:.9in .8in;justify-content:space-between}.cover .kicker{color:var(--accs)}
 .cover .mid h1{font:400 62pt/1.02 Fraunces;color:var(--accs);margin-bottom:22px}.cover .tag{font:400 22pt/1.25 Fraunces;margin-bottom:22px}.cover .sub{font-size:12pt;max-width:26em;color:#d6cfc2}
-.cover .foot{display:flex;gap:20px;flex-wrap:wrap;font:500 8.5pt Inter;letter-spacing:.06em;text-transform:uppercase;color:#a39d91;border-top:1px solid #4a4742;padding-top:14px}`;
+.cover .foot{display:flex;gap:20px;flex-wrap:wrap;font:500 8.5pt Inter;letter-spacing:.06em;text-transform:uppercase;color:#a39d91;border-top:1px solid #4a4742;padding-top:14px}
+.f>.fl{flex:none}.ask .fl{flex:none;height:30px}.ask{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff8;display:flex;flex-direction:column;gap:8px}.ask.acc{border-color:var(--acc);border-width:1.4px}.ask.acc>.lbl{color:var(--acc)}
+.chips{gap:8px 16px}.chips span{display:inline-flex;align-items:center}
+.go{background:var(--acc);color:#fff;border-radius:10px;padding:14px 18px;font:600 15pt Fraunces}
+.energy{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.energy a{border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-decoration:none;font-size:9.5pt;display:flex;flex-direction:column;gap:3px;background:#fff8}.energy b{font:600 11.5pt Fraunces;color:var(--acc)}
+.start .ask.acc .fl.big{height:56px}
+.nowt{display:flex;flex-direction:column;gap:6px}.nr{display:grid;grid-template-columns:22px 26px 1fr 1fr;gap:10px;align-items:end}.nr .sn{width:24px;height:24px;font-size:10pt;line-height:22px;margin:0 0 3px;text-decoration:none;color:var(--ink)}
+.dts .g4{margin:4px 0 0}.dts .g4 div{display:flex;flex-direction:column;font-size:9.5pt}.dts b{font:600 10.5pt Fraunces}
+.static{font:600 12pt Fraunces;padding-top:6px}
+.opt{display:grid;grid-template-columns:auto 1fr 1fr;gap:12px;align-items:end;padding:0 2px}.opt .tag{font:600 7pt Inter;letter-spacing:.1em;text-transform:uppercase;color:var(--soft);align-self:center}.opt .lbl,.opt em{color:var(--soft)}.opt .fl{border-color:#e6e1d6;height:20px}
+.log .lg{display:grid;grid-template-columns:2fr .55fr .55fr 2fr;gap:10px;align-items:end;margin-top:2px}.log .lg .fl{height:22px}.log .lh{font:600 7.5pt Inter;color:var(--soft);margin-top:4px}.log.box{flex:none}
+.cr.two{grid-template-columns:2.4fr 1fr}.ch.two{grid-template-columns:2.4fr 1fr}
+.rv .f{margin-bottom:4px}.rv .fl{height:30px}
+.restart .f{flex:1}.restart .fl{height:28px}.restart>div{gap:0}
+.yb.big{gap:8px}.yb.big a{font-size:10pt;padding:6px 16px;border-radius:14px}
+.start .opts.chips{margin-bottom:2px}
+.cb[data-g]{border-radius:50%}
+.sn{text-decoration:none}
+.gc{justify-content:space-around;gap:6px;padding:10px 14px}.gc .r{flex:none}.gc .f{flex:none}.gc .f .fl{height:34px}.gc .gh .f{flex:1}.gc .f .fl.tall{height:58px}
+.now .box{flex:none}.now .fl{height:36px;flex:none}.now .fl.big{height:64px}.now .body{gap:12px}
+.review .box:not(.grid .box){flex:none}.review .grid .box{flex:1 1 auto}.rv .fl{height:34px}
+.opt .fl{height:22px}.plan .body{gap:10px}.log .lg .fl{height:24px}
+.nr .cb{margin:0 0 5px}.steps+.note{margin-top:8px}
+.lines .rl:last-child{border-bottom:none}`;
 const INK = `.page,.restartpage{background:#fff!important}.cover{background:#fff!important;color:var(--ink)}.cover .kicker,.cover .foot{color:var(--soft)}.cover .mid h1{color:var(--acc)}.cover .sub{color:var(--ink)}.cover .foot{border-color:var(--line)}
-.why,.ex,.rule,.tr.th,.tr.flex{background:#fff!important;border:1px solid var(--line)}.phone{background:#fff;color:var(--ink);border:2px solid var(--ink)}.phone .word,.phone .o i{color:var(--acc)}.phone .s,.phone .it,.phone .pp{color:var(--soft)}`;
+.why,.ex,.rule,.tr.th,.tr.flex{background:#fff!important;border:1px solid var(--line)}.phone{background:#fff;color:var(--ink);border:2px solid var(--ink)}.phone .word,.phone .o i{color:var(--acc)}.phone .s,.phone .it,.phone .pp{color:var(--soft)}
+.go{background:#fff!important;color:var(--ink);border:2px solid var(--acc)}.energy a,.ask{background:#fff}`;
 
 const EDITIONS = {
-  '2027': { yr: ' · 2027', past: '2026', sugg: 'Suggested: 4 Jan · 5 Apr · 5 Jul · 4 Oct 2027', ics: ' (or import Season-Reminders-2027.ics from Extras)', icsLong: 'import <b>Season-Reminders-2027.ics</b> (Extras) for the four season starts. A weekly alert is optional: <b>Optional-Weekly-Check-2027.ics</b>.' },
-  'Undated': { yr: '', past: 'the past year', sugg: 'Starting mid-year? Season 1 starts today.', ics: '', icsLong: 'follow <b>Reminder-Setup-Guide.pdf</b> (Extras) to add four season alerts. A weekly alert is optional.' },
+  '2027': { yr: ' · 2027', dated: true, past: '2026', icsLong: 'import <b>Season-Reminders-2027.ics</b> (four season starts). A weekly alert is optional: <b>Optional-Weekly-Check-2027.ics</b>.' },
+  'Undated': { yr: '', dated: false, past: 'the past year', icsLong: 'follow <b>Reminder-Setup-Guide.pdf</b> to add four season alerts. A weekly alert is optional.' },
 };
 const doc = (Y, h, ink) => `<!doctype html><html><head><meta charset="utf-8"><title>The ADHD Year Method</title><style>${css.replace(':root{', `:root{--h:${h};`)}${ink ? INK : ''}</style></head><body>${makePages(Y).join('')}</body></html>`;
 
-async function addFields(pdfPath, rects, pageHpt) {
+// Turns the measured rectangles into AcroForm fields: text (single/multi-line), checkboxes, radio groups, mirrored fields.
+async function addFields(pdfPath, rects) {
   const pdf = await PDFDocument.load(fs.readFileSync(pdfPath)); const form = pdf.getForm(); const pages = pdf.getPages();
-  let k = 0;
+  const texts = new Map(), checks = new Map(), radios = new Map(), tips = [];
+  const MIN = 14 / .75; // minimum tick target: 14 pt, in CSS px
   for (const r of rects) {
     const pg = pages[r.page]; const H = pg.getHeight();
-    const x = r.x * .75, w = r.w * .75, h = r.h * .75, y = H - (r.y + r.h) * .75;
-    const name = `f${r.page + 1}_${k++}`;
-    if (r.kind === 'cb') { const c = form.createCheckBox(name); c.addToPage(pg, { x, y, width: w, height: h, borderWidth: 0, backgroundColor: undefined }); }
-    else { const t = form.createTextField(name); if (r.multi) t.enableMultiline(); t.addToPage(pg, { x, y: y + 1, width: w, height: Math.max(h - 1, 12), borderWidth: 0, backgroundColor: undefined, textColor: rgb(.17, .16, .15) }); try { t.setFontSize(10); } catch (e) {} }
+    let { x, y, w, h } = r; const cs = Math.min(w, h);
+    if (r.kind !== 'text') { const S = Math.max(MIN, cs); x += w / 2 - S / 2; y += h / 2 - S / 2; w = S; h = S; }
+    const X = x * .75, W = w * .75, HH = h * .75, Y = H - (y + h) * .75;
+    const o = { x: X, y: Y, width: W, height: HH, borderWidth: 0 };
+    if (r.kind === 'cb') { const c = form.createCheckBox(r.n); c.addToPage(pg, o); checks.set(r.n, c); r._cs = cs; tips.push([c, r.tu]); c._cs = cs; }
+    else if (r.kind === 'radio') { let g = radios.get(r.g); if (!g) { g = form.createRadioGroup(r.g); radios.set(r.g, g); tips.push([g, r.tu.split(': ')[0]]); } g.addOptionToPage(r.v, pg, o); g._cs = cs; }
+    else {
+      let t = texts.get(r.n);
+      if (!t) { t = form.createTextField(r.n); if (r.multi) t.enableMultiline(); texts.set(r.n, t); tips.push([t, r.tu]); }
+      t.addToPage(pg, { x: X, y: Y + 1, width: W, height: Math.max(HH - 1, 12), borderWidth: 0, textColor: rgb(.17, .16, .15) });
+      try { t.setFontSize(r.multi && r.h < 45 ? 9 : 10); } catch (e) {}
+    }
   }
-  // clean checkbox appearance: Off = nothing (the printed circle shows), On = filled dot
-  for (const f of form.getFields()) if (f.constructor.name === 'PDFCheckBox') for (const w of f.acroField.getWidgets()) {
-    const r = w.getRectangle(), bb = [0, 0, r.width, r.height], c = Math.min(r.width, r.height) / 2 - 3.2, k = 0.5523 * c, cx = r.width / 2, cy = r.height / 2;
-    const mk = (content) => pdf.context.register(pdf.context.stream(content, { Type: 'XObject', Subtype: 'Form', BBox: bb }));
-    const on = mk(`0.17 0.16 0.15 rg ${cx + c} ${cy} m ${cx + c} ${cy + k} ${cx + k} ${cy + c} ${cx} ${cy + c} c ${cx - k} ${cy + c} ${cx - c} ${cy + k} ${cx - c} ${cy} c ${cx - c} ${cy - k} ${cx - k} ${cy - c} ${cx} ${cy - c} c ${cx + k} ${cy - c} ${cx + c} ${cy - k} ${cx + c} ${cy} c f`);
-    const off = mk('');
-    const onName = f.acroField.getOnValue() || PDFName.of('Yes');
-    const n = pdf.context.obj({}); n.set(PDFName.of('Off'), off); n.set(onName, on);
-    const ap = pdf.context.obj({}); ap.set(PDFName.of('N'), n); w.dict.set(PDFName.of('AP'), ap);
-  }
+  // accessible descriptions
+  for (const [f, tu] of tips) if (tu) f.acroField.dict.set(PDFName.of('TU'), PDFHexString.fromText(tu));
+  // Off = empty (the printed circle shows), On = filled dot, sized to the printed circle
+  for (const f of form.getFields()) { const cn = f.constructor.name; if (cn !== 'PDFCheckBox' && cn !== 'PDFRadioGroup') continue;
+    for (const w of f.acroField.getWidgets()) {
+      const r = w.getRectangle(), bb = [0, 0, r.width, r.height], cs = (f._cs || 14) * .75, c = cs / 2 - 2.6, k = 0.5523 * c, cx = r.width / 2, cy = r.height / 2;
+      const mk = (content) => pdf.context.register(pdf.context.stream(content, { Type: 'XObject', Subtype: 'Form', BBox: bb }));
+      const on = mk(`0.17 0.16 0.15 rg ${cx + c} ${cy} m ${cx + c} ${cy + k} ${cx + k} ${cy + c} ${cx} ${cy + c} c ${cx - k} ${cy + c} ${cx - c} ${cy + k} ${cx - c} ${cy} c ${cx - c} ${cy - k} ${cx - k} ${cy - c} ${cx} ${cy - c} c ${cx + k} ${cy - c} ${cx + c} ${cy - k} ${cx + c} ${cy} c f`);
+      const off = mk('');
+      const onName = w.getOnValue() || PDFName.of('Yes');
+      const n = pdf.context.obj({}); n.set(PDFName.of('Off'), off); n.set(onName, on);
+      const ap = pdf.context.obj({}); ap.set(PDFName.of('N'), n); w.dict.set(PDFName.of('AP'), ap);
+    } }
   // no visible borders/backgrounds: the printed lines and circles are the visual; fields are invisible overlays
   for (const f of form.getFields()) for (const w of f.acroField.getWidgets()) { w.dict.set(PDFName.of('MK'), pdf.context.obj({})); w.dict.set(PDFName.of('Border'), pdf.context.obj([0, 0, 0])); w.dict.delete(PDFName.of('BS')); }
+  // reading order: widgets were added in DOM order; declare structure order for tabbing
+  for (const pg of pages) pg.node.set(PDFName.of('Tabs'), PDFName.of('S'));
+  // form fields first in the annotation list, links after, so tabbing visits the fields before the footer links
+  for (const pg of pages) { const an = pg.node.lookup(PDFName.of('Annots')); if (!an) continue; const items = []; for (let k = 0; k < an.size(); k++) items.push(an.get(k));
+    const isW = (ref) => { const st = pdf.context.lookup(ref).get(PDFName.of('Subtype')); return st && st.toString() === '/Widget'; };
+    pg.node.set(PDFName.of('Annots'), pdf.context.obj([...items.filter(isW), ...items.filter(r => !isW(r))])); }
   fs.writeFileSync(pdfPath, await pdf.save());
 }
+
+// Rule rows replace the old CSS gradient (MuPDF rendered the gradient as two grey bands)
+const FILL_LINES = () => { const els = [...document.querySelectorAll('.lines')]; els.forEach(el => { el.innerHTML = ''; }); const hs = els.map(el => el.getBoundingClientRect().height); els.forEach((el, k) => { el.innerHTML = '<div style="position:absolute;inset:0;overflow:hidden">' + '<i class="rl"></i>'.repeat(Math.max(Math.ceil(hs[k] / 30), 1)) + '</div>'; }); };
 
 (async () => {
   const b = await chromium.launch();
@@ -296,27 +362,33 @@ async function addFields(pdfPath, rects, pageHpt) {
   for (const [ed, Y] of Object.entries(EDITIONS)) for (const [size, h, vw, vh] of [['Letter', '11in', 816, 1056], ['A4', '297mm', 794, 1123]]) for (const ink of [false, true]) {
     const name = `ADHD-Year-Method-${ed}-${size}${ink ? '-InkSaver' : ''}`;
     const p = await b.newPage({ viewport: { width: vw, height: vh } }); await p.setContent(doc(Y, h, ink)); await p.evaluate(() => document.fonts.ready);
+    await p.evaluate(FILL_LINES);
     const over = await p.evaluate(() => [...document.querySelectorAll('.page')].map((e, i) => { const b = e.querySelector('.body'); const pf = e.querySelector('.pf'); const bad = e.scrollHeight > e.clientHeight + 1 || (b && b.scrollHeight > b.clientHeight + 1) || (pf && pf.getBoundingClientRect().bottom > e.getBoundingClientRect().bottom - 8); return bad ? i + 1 : 0; }).filter(Boolean));
     if (over.length) console.log(name, 'OVERFLOW pages', over.join(','));
-    const rects = ink ? [] : await p.evaluate(() => [...document.querySelectorAll('.page')].flatMap((pg, pi) => { const t = pg.getBoundingClientRect().top; return [...pg.querySelectorAll('.lines,.fl,.cb')].filter(e => !e.closest('.ex,.etab,.phone,.ticks,.log,.opts') || e.classList.contains('fl') && !e.closest('.ex,.etab')).map(e => { const r = e.getBoundingClientRect(); return { page: pi, x: r.left, y: r.top - t, w: r.width, h: r.height, kind: e.classList.contains('cb') ? 'cb' : 'text', multi: e.classList.contains('lines') }; }).filter(r => r.w > 9 && r.h > 9); }));
-    const pdfOut = path.join(dir('Print-and-Annotate', ed), name + '.pdf');
+    const rects = ink ? [] : await p.evaluate(() => [...document.querySelectorAll('.page')].flatMap((pg, pi) => { const t = pg.getBoundingClientRect().top; return [...pg.querySelectorAll('.lines,.fl,.cb')].filter(e => !e.closest('.ex,.etab,.phone')).map((e, k) => { const r = e.getBoundingClientRect(); const d = e.dataset; const isCb = e.classList.contains('cb'); return { page: pi, x: r.left, y: r.top - t, w: r.width, h: r.height, kind: isCb ? (d.g ? 'radio' : 'cb') : 'text', multi: e.classList.contains('lines') || e.classList.contains('m'), n: d.n || `p${pi + 1}_auto${k}`, g: d.g, v: d.v, tu: d.tu || '' }; }).map(r => (r.w > 9 && r.h > 9) ? r : { ...r, dropped: true }); }));
+    if (!ink) { const dr = rects.filter(r => r.dropped); if (dr.length) console.log(name, 'DROPPED (too small) fields', dr.map(r => r.n + '@p' + (r.page + 1)).join(',')); rects.splice(0, rects.length, ...rects.filter(r => !r.dropped)); }
+    if (!ink) { const auto = rects.filter(r => !r.g && r.n.includes('_auto')); if (auto.length) console.log(name, 'UNNAMED fields', auto.map(r => r.n).join(',')); }
+    const pdfOut = path.join(dir(MORE, 'Print-and-Annotate', ed), name + '.pdf');
     await p.pdf({ path: pdfOut, format: size, printBackground: true, margin: { top: 0, bottom: 0, left: 0, right: 0 } });
-    if (!ink) { const fp = path.join(dir('Fillable', ed), name + '-Fillable.pdf'); fs.copyFileSync(pdfOut, fp); await addFields(fp, rects); }
+    if (!ink) { const fp = path.join(dir(MORE, 'Fillable', ed), name + '-Fillable.pdf'); fs.copyFileSync(pdfOut, fp); await addFields(fp, rects); }
     await p.close();
   }
   await b.close();
-
+  // the ONE default file at the package root
+  fs.copyFileSync(path.join(PKG, MORE, 'Fillable', '2027', 'ADHD-Year-Method-2027-Letter-Fillable.pdf'), path.join(PKG, 'START WITH THIS ONE - ADHD Year Method 2027 (fillable, Letter).pdf'));
   // Wallpaper editor (standalone HTML, exports 1170x2532 PNG)
-  fs.writeFileSync(path.join(dir('Extras'), 'Lockscreen-Wallpaper-Editor.html'), `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lock-screen wallpaper editor</title>
+  fs.writeFileSync(path.join(dir(MORE, 'Extras'), 'Lockscreen-Wallpaper-Editor.html'), `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lock-screen wallpaper editor</title>
 <style>@font-face{font-family:Fraunces;src:url(data:font/woff2;base64,${font}) format('woff2');font-weight:300 900}
 body{margin:0;font:15px Inter,system-ui,sans-serif;background:#FBF8F3;color:#2B2A28;display:flex;flex-wrap:wrap;gap:28px;padding:24px;justify-content:center}
 form{display:flex;flex-direction:column;gap:12px;width:320px}label{font-weight:600;font-size:13px;display:flex;flex-direction:column;gap:4px}
 input{font:inherit;padding:9px 10px;border:1px solid #D9D3C8;border-radius:8px;background:#fff}button{font:600 15px Inter,system-ui;background:#C8643B;color:#fff;border:0;border-radius:10px;padding:12px;cursor:pointer}
 canvas{width:300px;height:649px;border-radius:26px;box-shadow:0 2px 12px #0003}h1{font:600 24px Fraunces,serif;margin:0}p{margin:0;color:#6F6A61;font-size:13px}</style></head><body>
-<form id="f"><h1>Lock-screen wallpaper</h1><p>Type, check the preview, download. Update it at the start of each season.</p>
-<label>Word for the year<input name="word" value="STEADY" maxlength="14"></label><label>My current season<input name="season" value="Season 1" maxlength="30"></label>
-<label>My main outcome (just one)<input name="outcome" value="Finish the first draft." maxlength="70"></label><label>My next action<input name="action" value="Write one paragraph." maxlength="70"></label>
-<label>If-then<input name="ifthen" value="If I feel overwhelmed, I’ll write one sentence." maxlength="90"></label><label>Closing line<input name="close" value="Progress, not perfection." maxlength="40"></label>
+<form id="f"><h1>Lock-screen wallpaper</h1><p>Type, check the preview, download. Update it only when your goal changes.</p>
+<label>Word (optional)<input name="word" value="STEADY" maxlength="14"></label>
+<label>Current focus<input name="focus" value="Finish the first draft." maxlength="70"></label>
+<label>One cue: when I … I do …<input name="cue" value="When I sit at my desk: write one paragraph before opening social media." maxlength="100"></label>
+<label>Closing line<input name="close" value="Progress, not perfection." maxlength="40"></label>
+<label style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" name="discreet" style="width:18px;height:18px"> Discreet: show only the word and closing line</label>
 <button type="button" id="dl">Download PNG (1170 × 2532)</button></form><canvas id="c" width="1170" height="2532"></canvas>
 <script>
 const c=document.getElementById('c'),x=c.getContext('2d'),f=document.getElementById('f');
@@ -332,29 +404,26 @@ function fit(t,fam,weight,sizes,maxW,maxLines){let L=[],sz=sizes[sizes.length-1]
  return {L,sz};}
 function oneLine(t,fam,weight,max,min,maxW){let sz=max;x.font=weight+' '+sz+'px '+fam;while(sz>min&&x.measureText(t).width>maxW){sz-=4;x.font=weight+' '+sz+'px '+fam;}
  let s=t;while(s.length>1&&x.measureText(s).width>maxW)s=s.slice(0,-1);return {t:s===t?t:s+'…',sz};}
-function draw(){const v=Object.fromEntries(new FormData(f));x.fillStyle='#2B2A28';x.fillRect(0,0,W,2532);x.textAlign='center';x.textBaseline='alphabetic';
- const word=(v.word||'').trim().toUpperCase();if(word){const o=oneLine(word,'Fraunces','400',190,70,980);x.fillStyle='#F3C9A8';x.font='400 '+o.sz+'px Fraunces';x.fillText(o.t,CX,900);}
- const season=(v.season||'').trim();if(season){const o=oneLine(season,'Fraunces','italic 400',44,28,980);x.fillStyle='#cfc8bb';x.font='italic '+o.sz+'px Fraunces';x.fillText(o.t,CX,985);}
- let y=1170;
- [['MY MAIN OUTCOME',v.outcome],['MY NEXT ACTION',v.action]].forEach(([k,t])=>{t=(t||'').trim();if(!t)return;
+function draw(){const v=Object.fromEntries(new FormData(f));const dis=!!v.discreet;x.fillStyle='#2B2A28';x.fillRect(0,0,W,2532);x.textAlign='center';x.textBaseline='alphabetic';
+ const word=(v.word||'').trim().toUpperCase();if(word){const o=oneLine(word,'Fraunces','400',190,70,980);x.fillStyle='#F3C9A8';x.font='400 '+o.sz+'px Fraunces';x.fillText(o.t,CX,dis?1300:900);}
+ let y=1100;
+ if(!dis)[['CURRENT FOCUS',v.focus,'500',[64,56,50,44,40],'#FBF8F3',900,2],['ONE CUE',v.cue,'italic 400',[44,40,36,32,28],'#e9e3d8',880,3]].forEach(([k,t,wt,sizes,col,mw,ml])=>{t=(t||'').trim();if(!t)return;
   x.fillStyle='#F3C9A8';x.font='600 30px Inter, sans-serif';x.fillText(k,CX,y);
-  const r=fit(t,'Fraunces','500',[64,56,50,44,40],900,2);x.fillStyle='#FBF8F3';x.font='500 '+r.sz+'px Fraunces';
-  let yy=y+80;r.L.forEach(l=>{x.fillText(l,CX,yy);yy+=Math.round(r.sz*1.22);});y=yy+50;});
- const it=(v.ifthen||'').trim();if(it){const r=fit(it,'Fraunces','italic 400',[44,40,36,32,28],880,3);x.fillStyle='#e9e3d8';x.font='italic '+r.sz+'px Fraunces';
-  let yy=y+20;r.L.forEach(l=>{x.fillText(l,CX,yy);yy+=Math.round(r.sz*1.3);});}
+  const r=fit(t,'Fraunces',wt,sizes,mw,ml);x.fillStyle=col;x.font=wt+' '+r.sz+'px Fraunces';
+  let yy=y+80;r.L.forEach(l=>{x.fillText(l,CX,yy);yy+=Math.round(r.sz*1.25);});y=yy+60;});
  const cl=(v.close||'').trim().toUpperCase();if(cl){const o=oneLine(cl,'Inter, sans-serif','600',28,18,900);x.fillStyle='#8d867a';x.font='600 '+o.sz+'px Inter, sans-serif';x.fillText(o.t,CX,2120);}}
 document.fonts.load('400 190px Fraunces').then(draw);f.addEventListener('input',draw);
 document.getElementById('dl').onclick=()=>{const a=document.createElement('a');a.download='my-lockscreen.png';a.href=c.toDataURL('image/png');a.click();};
 </script></body></html>`);
 
   // Calendar files (2027): 4 season starts (default) + 1 optional recurring weekly check
-  const ev = (uid, d, sum, rrule) => `BEGIN:VEVENT\nUID:${uid}@adhd-year-method\nDTSTAMP:20261205T000000Z\nDTSTART;VALUE=DATE:${d}\n${rrule ? rrule + '\n' : ''}SUMMARY:${sum}\nBEGIN:VALARM\nTRIGGER:PT9H\nACTION:DISPLAY\nDESCRIPTION:${sum}\nEND:VALARM\nEND:VEVENT`;
+  const ev = (uid, d, sum, rrule, desc) => `BEGIN:VEVENT\nUID:${uid}@adhd-year-method\nDTSTAMP:20261205T000000Z\nDTSTART;VALUE=DATE:${d}\n${rrule ? rrule + '\n' : ''}SUMMARY:${sum}\nDESCRIPTION:${desc}\nBEGIN:VALARM\nTRIGGER:PT9H\nACTION:DISPLAY\nDESCRIPTION:${sum}\nEND:VALARM\nEND:VEVENT`;
   const cal = (...e) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ADHD Year Method//EN', ...e, 'END:VCALENDAR'].join('\r\n') + '\r\n';
-  fs.writeFileSync(path.join(dir('Extras'), 'Season-Reminders-2027.ics'), cal(
-    ev('s1', '20270104', 'Season 1 starts: open the Year Method (page 9)'), ev('s2', '20270405', 'Season 2 starts: review first (page 11), then page 12'),
-    ev('s3', '20270705', 'Season 3 starts: midyear check (page 14), then page 15'), ev('s4', '20271004', 'Season 4 starts: review (page 17), then page 18')));
-  fs.writeFileSync(path.join(dir('Extras'), 'Optional-Weekly-Check-2027.ics'), cal(
-    ev('wk', '20270104', 'Weekly 2 minutes: showed up? what moved? next action', 'RRULE:FREQ=WEEKLY;COUNT=52')));
+  fs.writeFileSync(path.join(dir(MORE, 'Extras'), 'Season-Reminders-2027.ics'), cal(
+    ev('s1', '20270104', 'Season 1 starts: open the Year Method (page 9)', '', 'Write your one main goal on page 9. Nothing else is required.'), ev('s2', '20270405', 'Season 2 starts: review first (page 11), then page 12', '', 'Do the 2-minute review on page 11, then check the goal on page 12.'),
+    ev('s3', '20270705', 'Season 3 starts: midyear check (page 14), then page 15', '', 'Do the 2-minute review on page 14, then check the goal on page 15.'), ev('s4', '20271004', 'Season 4 starts: review (page 17), then page 18', '', 'Do the 2-minute review on page 17, then check the goal on page 18.')));
+  fs.writeFileSync(path.join(dir(MORE, 'Extras'), 'Optional-Weekly-Check-2027.ics'), cal(
+    ev('wk', '20270104', 'Weekly 2 minutes: what moved? next step?', 'RRULE:FREQ=WEEKLY;COUNT=52', 'Open your tracker. Tick Moved or Paused, write what moved, write one next step. Skip it if the week got away from you.')));
 
   // Standalone guides (Letter): START HERE and Reminder-Setup-Guide
   const guide = async (file, body) => {
@@ -364,36 +433,34 @@ document.getElementById('dl').onclick=()=>{const a=document.createElement('a');a
     await pg.pdf({ path: file, format: 'Letter', printBackground: true, margin: { top: 0, bottom: 0, left: 0, right: 0 } });
     await pg.context().browser().close();
   };
-  await guide(path.join(PKG, 'START HERE.pdf'), `<section class="page"><header><span class="kicker">START HERE</span></header><h1>The ADHD Year Method</h1>
-   <p class="lead">One direction. Four seasons. One week at a time. This page tells you which file to open.</p>
-   <h3>Which file do I open?</h3>
-   <table><tr><th>I want to…</th><th>Open</th></tr>
-   <tr><td>Type on a computer or tablet (PDF reader with forms)</td><td><b>Fillable/</b> folder</td></tr>
-   <tr><td>Write with a stylus in GoodNotes, Notability or similar</td><td><b>Print-and-Annotate/</b> folder</td></tr>
-   <tr><td>Print it</td><td><b>Print-and-Annotate/</b>. Choose <b>InkSaver</b> to skip the dark cover and tinted backgrounds.</td></tr>
-   <tr><td>Start in January 2027</td><td>The <b>2027</b> folder</td></tr>
-   <tr><td>Start in any other month, or reuse next year</td><td>The <b>Undated</b> folder. Season 1 starts the day you begin.</td></tr>
-   <tr><td>Use US Letter or A4 paper</td><td>The file name says <b>Letter</b> or <b>A4</b>.</td></tr></table>
-   <h3>The first 30 minutes</h3>
-   <ul><li><b>Pages 4–8</b> set your direction for the year: look back, direction, outcomes, Not Now list, commitments. Page 8 is a finished example.</li>
-   <li><b>Page 9</b> plans Season 1 (up to three goals). Page 10 is the weekly tracker: two minutes a week.</li>
-   <li><b>Page 2</b> has a contents map with links. Every page links back to it, and to <b>page 21</b> if you fall off.</li></ul>
-   <h3>Extras</h3>
-   <ul><li><b>Lockscreen-Wallpaper-Editor.html</b>: open it in any browser, type your season and one outcome, download a lock-screen image. Update it each season.</li>
-   <li><b>Season-Reminders-2027.ics</b>: four season-start alerts for your calendar (2027 edition). <b>Optional-Weekly-Check-2027.ics</b> adds a weekly alert, only if you want it.</li>
-   <li><b>Reminder-Setup-Guide.pdf</b>: how to set your own repeating reminders (Undated edition).</li></ul>
+  await guide(path.join(PKG, 'START HERE.pdf'), `<section class="page"><header><span class="kicker">START HERE</span></header><h1>Open the planner.<br>Go to page 2.<br>Write one thing you can do today.</h1>
+   <p class="lead" style="font:600 18pt Fraunces">You’re started.</p>
+   <p class="lead">The file to open is <b>START WITH THIS ONE</b> (2027, US Letter, fillable). Everything else is optional.</p>
+   <h3>Keep your entries</h3>
+   <ul><li>Open the file in a PDF app that fills forms (Adobe Acrobat Reader is free). Type, then <b>save</b>.</li>
+   <li>Keep <b>one working copy</b> where you’ll see it: pin it, or put it on your desktop or home screen. Make a duplicate first if you want a clean spare.</li></ul>
+   <h3>Want a different version?</h3>
+   <table><tr><th>I want to…</th><th>Open (inside “${MORE}”)</th></tr>
+   <tr><td>Use A4 paper</td><td>Fillable or Print-and-Annotate, file name says <b>A4</b></td></tr>
+   <tr><td>Start in any month, or reuse next year</td><td>The <b>Undated</b> folder. Season 1 starts the day you begin.</td></tr>
+   <tr><td>Print it</td><td><b>Print-and-Annotate</b>. Choose <b>InkSaver</b> to skip the dark cover.</td></tr>
+   <tr><td>Write with a stylus (GoodNotes, Notability…)</td><td><b>Print-and-Annotate</b></td></tr></table>
+   <h3>Optional extras (${MORE} › Extras)</h3>
+   <ul><li><b>Lockscreen-Wallpaper-Editor.html</b>: type your focus, download a lock-screen image.</li>
+   <li><b>Season-Reminders-2027.ics</b>: four calendar alerts. <b>Optional-Weekly-Check-2027.ics</b>: a weekly one, only if you want it.</li>
+   <li><b>Reminder-Setup-Guide.pdf</b>: set your own alerts.</li></ul>
    <h3>Honest notes</h3>
-   <p class="note">Informed by published research, not clinically tested. Not medical advice, diagnosis or treatment. Not every ADHD brain works the same way: keep what helps and skip what doesn’t. Sources are on page 24. If a file doesn’t work on your device, message us and we’ll fix it. © 2026 · For personal use only.</p></section>`);
-  await guide(path.join(dir('Extras'), 'Reminder-Setup-Guide.pdf'), `<section class="page"><header><span class="kicker">EXTRAS</span></header><h1>Set your own reminders</h1>
+   <p class="note">Informed by published research, not clinically tested. Not medical advice, diagnosis or treatment. Keep what helps and skip what doesn’t. If a file doesn’t work on your device, message us and we’ll fix it. © 2026 · For personal use only.</p></section>`);
+  await guide(path.join(dir(MORE, 'Extras'), 'Reminder-Setup-Guide.pdf'), `<section class="page"><header><span class="kicker">EXTRAS</span></header><h1>Set your own reminders</h1>
    <p class="lead">The plan only works if you come back to it. Two small alerts are enough. Skip the weekly one if notifications already wear you out.</p>
    <h3>1. Four season alerts (recommended)</h3>
-   <p class="note">Write your four season start dates on page 2. Seasons are 13 weeks (91 days) apart. Example: if Season 1 starts on 6 Sept, the next ones start on 6 Dec, 7 Mar and 6 Jun.</p>
+   <p class="note">Write each season’s start date on its goal page (pages 9, 12, 15, 18). Seasons are 13 weeks (91 days) apart. Example: if Season 1 starts on 6 Sept, the next ones start on 6 Dec, 7 Mar and 6 Jun.</p>
    <pre>Title:  Season starts: do the review, then plan the season
 Repeat: every 13 weeks (or add each date by hand)
 Alert:  morning of the day</pre>
    <h3>2. Weekly 2-minute check (optional)</h3>
-   <pre>Title:  Weekly 2 minutes: showed up? what moved? next action
-Repeat: weekly, on the day and time you chose on page 2</pre>
+   <pre>Title:  Weekly 2 minutes: what moved? next step?
+Repeat: weekly, on a day and time that already has a routine</pre>
    <h3>Where to set them</h3>
    <table><tr><th>App</th><th>How</th></tr>
    <tr><td>Google Calendar</td><td>Create event → set the date → “Does not repeat” menu → <b>Custom…</b> → repeat every <b>13 weeks</b> (or every 1 week) → add a notification.</td></tr>
@@ -401,6 +468,6 @@ Repeat: weekly, on the day and time you chose on page 2</pre>
    <tr><td>Android clock or reminders</td><td>New reminder → set the date and time → Repeat → <b>Custom</b> → every 13 weeks (or weekly).</td></tr>
    <tr><td>The 2027 edition</td><td>Import <b>Season-Reminders-2027.ics</b> (and optionally <b>Optional-Weekly-Check-2027.ics</b>) by opening the file or using “Import” in your calendar.</td></tr></table>
    <h3>If you miss an alert</h3>
-   <p class="note">Nothing breaks. Open page 21, do the minimum action, and start from the current week.</p></section>`);
+   <p class="note">Nothing breaks. Open page 21, do the smallest useful thing, and carry on from this week.</p></section>`);
   console.log('done');
 })();
