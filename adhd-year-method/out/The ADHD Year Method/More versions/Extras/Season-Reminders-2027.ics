@@ -6,11 +6,11 @@ UID:s1@adhd-year-method
 DTSTAMP:20261205T000000Z
 DTSTART;VALUE=DATE:20270104
 SUMMARY:Season 1 starts: open the Year Method (page 9)
-DESCRIPTION:Write your one main goal on page 9. Nothing else is required.
+DESCRIPTION:Season 1 starts. Open your planner to page 9 and write one main goal. Nothing else is required.
 BEGIN:VALARM
 TRIGGER:PT9H
 ACTION:DISPLAY
-DESCRIPTION:Season 1 starts: open the Year Method (page 9)
+DESCRIPTION:Season 1 starts. Open your planner to page 9 and write one main goal. Nothing else is required.
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
@@ -18,23 +18,23 @@ UID:s2@adhd-year-method
 DTSTAMP:20261205T000000Z
 DTSTART;VALUE=DATE:20270405
 SUMMARY:Season 2 starts: review first (page 11), then page 12
-DESCRIPTION:Do the 2-minute review on page 11, then check the goal on page 12.
+DESCRIPTION:Season 2 starts. Open your planner to page 11 for the 2-minute review, then page 12 to choose this season’s goal.
 BEGIN:VALARM
 TRIGGER:PT9H
 ACTION:DISPLAY
-DESCRIPTION:Season 2 starts: review first (page 11), then page 12
+DESCRIPTION:Season 2 starts. Open your planner to page 11 for the 2-minute review, then page 12 to choose this season’s goal.
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
 UID:s3@adhd-year-method
 DTSTAMP:20261205T000000Z
 DTSTART;VALUE=DATE:20270705
-SUMMARY:Season 3 starts: midyear check (page 14), then page 15
-DESCRIPTION:Do the 2-minute review on page 14, then check the goal on page 15.
+SUMMARY:Season 3 starts: half-year check (page 14), then page 15
+DESCRIPTION:Season 3 starts. Open your planner to page 14 for the review, then page 15 to choose this season’s goal.
 BEGIN:VALARM
 TRIGGER:PT9H
 ACTION:DISPLAY
-DESCRIPTION:Season 3 starts: midyear check (page 14), then page 15
+DESCRIPTION:Season 3 starts. Open your planner to page 14 for the review, then page 15 to choose this season’s goal.
 END:VALARM
 END:VEVENT
 BEGIN:VEVENT
@@ -42,11 +42,11 @@ UID:s4@adhd-year-method
 DTSTAMP:20261205T000000Z
 DTSTART;VALUE=DATE:20271004
 SUMMARY:Season 4 starts: review (page 17), then page 18
-DESCRIPTION:Do the 2-minute review on page 17, then check the goal on page 18.
+DESCRIPTION:Season 4 starts. Open your planner to page 17 for the review, then page 18. Is there something worth finishing?
 BEGIN:VALARM
 TRIGGER:PT9H
 ACTION:DISPLAY
-DESCRIPTION:Season 4 starts: review (page 17), then page 18
+DESCRIPTION:Season 4 starts. Open your planner to page 17 for the review, then page 18. Is there something worth finishing?
 END:VALARM
 END:VEVENT
 END:VCALENDAR
